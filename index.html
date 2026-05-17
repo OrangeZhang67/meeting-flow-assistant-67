@@ -1,0 +1,2179 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MeetingFlow - 视频会议助手</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'Noto Sans SC', 'system-ui', '-apple-system', 'sans-serif'],
+                    },
+                    colors: {
+                        primary: {
+                            50: '#eff6ff',
+                            100: '#dbeafe',
+                            200: '#bfdbfe',
+                            300: '#93c5fd',
+                            400: '#60a5fa',
+                            500: '#3b82f6',
+                            600: '#2563eb',
+                            700: '#1d4ed8',
+                            800: '#1e40af',
+                            900: '#1e3a8a',
+                        }
+                    },
+                    boxShadow: {
+                        'soft': '0 2px 15px -3px rgba(0, 0, 0, 0.07), 0 10px 20px -2px rgba(0, 0, 0, 0.04)',
+                        'glow': '0 0 20px rgba(59, 130, 246, 0.15)',
+                        'card': '0 0 0 1px rgba(0,0,0,0.03), 0 2px 8px rgba(0,0,0,0.04)',
+                        'card-hover': '0 0 0 1px rgba(0,0,0,0.05), 0 8px 24px rgba(0,0,0,0.08)',
+                    }
+                }
+            }
+        }
+    </script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Noto+Sans+SC:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        *::-webkit-scrollbar { width: 6px; height: 6px; }
+        *::-webkit-scrollbar-track { background: transparent; }
+        *::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+        *::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+        .animate-fade-in { animation: fadeIn 0.3s ease-out; }
+        .animate-slide-up { animation: slideUp 0.4s cubic-bezier(0.16, 1, 0.3, 1); }
+        .animate-scale-in { animation: scaleIn 0.25s cubic-bezier(0.16, 1, 0.3, 1); }
+        
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes slideUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes scaleIn { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
+        @keyframes pulse-ring { 0% { transform: scale(0.8); opacity: 1; } 100% { transform: scale(1.4); opacity: 0; } }
+
+        .nav-active { background: white !important; color: #1e293b !important; box-shadow: 0 1px 3px rgba(0,0,0,0.1) !important; }
+        
+        .tab-active { position: relative; color: #2563eb !important; }
+        .tab-active::after {
+            content: ''; position: absolute; bottom: -1px; left: 0; right: 0; height: 2px;
+            background: linear-gradient(90deg, #3b82f6, #60a5fa); border-radius: 2px 2px 0 0;
+        }
+
+        .meeting-item { transition: all 0.2s ease; border-left: 3px solid transparent; }
+        .meeting-item:hover { background: rgba(59, 130, 246, 0.04); }
+        .meeting-item.active {
+            background: linear-gradient(90deg, rgba(59, 130, 246, 0.08), rgba(59, 130, 246, 0.02));
+            border-left-color: #3b82f6;
+        }
+
+        .task-card { transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1); }
+        .task-card:hover { transform: translateY(-2px); box-shadow: 0 0 0 1px rgba(0,0,0,0.05), 0 8px 24px rgba(0,0,0,0.08); }
+        .task-card.dragging { opacity: 0.5; transform: rotate(3deg); }
+
+        .column-drop-zone { transition: all 0.2s ease; }
+        .column-drop-zone.drag-over { background: rgba(59, 130, 246, 0.08); border: 2px dashed #3b82f6; }
+
+        .priority-p0 { background: linear-gradient(135deg, #fee2e2, #fecaca); color: #991b1b; border: 1px solid #fca5a5; }
+        .priority-p1 { background: linear-gradient(135deg, #ffedd5, #fed7aa); color: #9a3412; border: 1px solid #fdba74; }
+        .priority-p2 { background: linear-gradient(135deg, #dbeafe, #bfdbfe); color: #1e40af; border: 1px solid #93c5fd; }
+
+        .status-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 9999px; font-size: 11px; font-weight: 500; }
+
+        .progress-ring { transform: rotate(-90deg); }
+        .progress-ring-circle { transition: stroke-dashoffset 0.5s ease; }
+
+        .md-preview h1 { font-size: 1.5em; font-weight: 700; margin: 0.5em 0; }
+        .md-preview h2 { font-size: 1.25em; font-weight: 600; margin: 0.5em 0; }
+        .md-preview h3 { font-size: 1.1em; font-weight: 600; margin: 0.5em 0; }
+        .md-preview p { margin: 0.5em 0; line-height: 1.6; }
+        .md-preview ul { list-style: disc; padding-left: 1.5em; margin: 0.5em 0; }
+        .md-preview ol { list-style: decimal; padding-left: 1.5em; margin: 0.5em 0; }
+        .md-preview code { background: #f1f5f9; padding: 2px 6px; border-radius: 4px; font-family: monospace; font-size: 0.9em; }
+        .md-preview pre { background: #f1f5f9; padding: 12px; border-radius: 8px; overflow-x: auto; margin: 0.5em 0; }
+        .md-preview pre code { background: none; padding: 0; }
+        .md-preview blockquote { border-left: 3px solid #3b82f6; padding-left: 12px; color: #64748b; margin: 0.5em 0; }
+        .md-preview hr { border: none; border-top: 1px solid #e2e8f0; margin: 1em 0; }
+        .md-preview a { color: #3b82f6; text-decoration: underline; }
+
+        .reminder-badge { animation: pulse 2s infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+
+        .timeline-dot::before {
+            content: ''; position: absolute; left: -5px; top: 50%; transform: translateY(-50%);
+            width: 10px; height: 10px; border-radius: 50%; background: #3b82f6;
+        }
+        .timeline-line { position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: #e2e8f0; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans h-screen overflow-hidden">
+
+    <header class="h-14 bg-white border-b border-slate-200 flex items-center justify-between px-6 shadow-soft z-20">
+        <div class="flex items-center gap-3">
+            <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-primary-500 to-primary-700 flex items-center justify-center shadow-glow">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/></svg>
+            </div>
+            <h1 class="font-semibold text-lg tracking-tight">MeetingFlow</h1>
+            <span class="text-xs text-slate-400 font-medium ml-1">视频会议助手</span>
+        </div>
+        
+        <nav class="flex items-center gap-1 bg-slate-100 rounded-lg p-1">
+            <button onclick="app.switchView('dashboard')" id="nav-dashboard" class="nav-btn nav-active px-4 py-1.5 rounded-md text-sm font-medium transition-all">
+                <span class="flex items-center gap-2">首页</span>
+            </button>
+            <button onclick="app.switchView('meetings')" id="nav-meetings" class="nav-btn px-4 py-1.5 rounded-md text-sm font-medium transition-all text-slate-500 hover:text-slate-700">
+                <span class="flex items-center gap-2">会议</span>
+            </button>
+            <button onclick="app.switchView('tasks')" id="nav-tasks" class="nav-btn px-4 py-1.5 rounded-md text-sm font-medium transition-all text-slate-500 hover:text-slate-700">
+                <span class="flex items-center gap-2">任务看板</span>
+            </button>
+            <button onclick="app.switchView('insights')" id="nav-insights" class="nav-btn px-4 py-1.5 rounded-md text-sm font-medium transition-all text-slate-500 hover:text-slate-700">
+                <span class="flex items-center gap-2">数据洞察</span>
+            </button>
+        </nav>
+        
+        <div class="flex items-center gap-3">
+            <button onclick="app.toggleReminders()" id="reminder-btn" class="p-2 rounded-lg hover:bg-slate-100 text-slate-500 transition-colors relative" title="提醒中心">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                <span id="reminder-count" class="hidden absolute -top-0.5 -right-0.5 w-4 h-4 bg-red-500 text-white text-[10px] rounded-full flex items-center justify-center reminder-badge"></span>
+            </button>
+            <button onclick="app.exportData()" class="p-2 rounded-lg hover:bg-slate-100 text-slate-500 transition-colors" title="导出数据">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+            </button>
+            <button onclick="app.importData()" class="p-2 rounded-lg hover:bg-slate-100 text-slate-500 transition-colors" title="导入数据">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+            </button>
+            <button onclick="app.toggleQuickNote()" class="flex items-center gap-2 px-3 py-1.5 bg-gradient-to-r from-primary-500 to-primary-600 text-white rounded-lg text-sm font-medium hover:shadow-glow transition-all">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                速记
+            </button>
+        </div>
+    </header>
+
+    <div class="flex h-[calc(100vh-56px)]">
+        
+        <aside id="sidebar-left" class="w-72 bg-white border-r border-slate-200 flex flex-col hidden">
+            <div class="p-4 border-b border-slate-100">
+                <button onclick="app.createMeeting()" class="w-full flex items-center justify-center gap-2 py-2.5 bg-gradient-to-r from-primary-500 to-primary-600 text-white rounded-xl text-sm font-medium hover:shadow-glow transition-all">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    新建会议
+                </button>
+            </div>
+            
+            <div class="flex-1 overflow-y-auto">
+                <div class="px-3 py-2">
+                    <div class="text-xs font-semibold text-slate-400 uppercase tracking-wider px-3 py-2">今日会议</div>
+                    <div id="today-meetings" class="space-y-1"></div>
+                </div>
+                
+                <div class="px-3 py-2">
+                    <div class="text-xs font-semibold text-slate-400 uppercase tracking-wider px-3 py-2">即将开始</div>
+                    <div id="upcoming-meetings" class="space-y-1"></div>
+                </div>
+                
+                <div class="px-3 py-2">
+                    <div class="flex items-center justify-between px-3 py-2">
+                        <div class="text-xs font-semibold text-slate-400 uppercase tracking-wider">历史会议</div>
+                        <button onclick="app.toggleHistory()" class="text-xs text-primary-600 hover:text-primary-700">
+                            <svg id="history-toggle-icon" xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                        </button>
+                    </div>
+                    <div id="history-meetings" class="space-y-1"></div>
+                </div>
+            </div>
+        </aside>
+
+        <main class="flex-1 flex flex-col min-w-0 bg-slate-50/50">
+            
+            <div id="view-dashboard" class="flex-1 overflow-y-auto p-6 animate-fade-in">
+                <div class="max-w-5xl mx-auto space-y-6">
+                    <div class="flex items-start justify-between">
+                        <div>
+                            <h2 id="greeting-text" class="text-xl font-semibold text-slate-900"></h2>
+                            <p id="date-text" class="text-sm text-slate-500 mt-1"></p>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-4 gap-4">
+                        <div class="bg-white rounded-xl shadow-card p-5">
+                            <div class="text-sm text-slate-500 mb-1">今日会议</div>
+                            <div class="text-2xl font-bold text-slate-900" id="dash-today-meetings">0</div>
+                            <div class="text-xs text-slate-400 mt-1">场</div>
+                        </div>
+                        <div class="bg-white rounded-xl shadow-card p-5">
+                            <div class="text-sm text-slate-500 mb-1">待办任务</div>
+                            <div class="text-2xl font-bold text-primary-600" id="dash-todo-tasks">0</div>
+                            <div class="text-xs text-slate-400 mt-1">个</div>
+                        </div>
+                        <div class="bg-white rounded-xl shadow-card p-5">
+                            <div class="text-sm text-slate-500 mb-1">逾期任务</div>
+                            <div class="text-2xl font-bold text-red-600" id="dash-overdue-tasks">0</div>
+                            <div class="text-xs text-slate-400 mt-1">个</div>
+                        </div>
+                        <div class="bg-white rounded-xl shadow-card p-5">
+                            <div class="text-sm text-slate-500 mb-1">本周完成率</div>
+                            <div class="text-2xl font-bold text-emerald-600" id="dash-completion-rate">0%</div>
+                            <div class="text-xs text-slate-400 mt-1">已完成/总任务</div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-6">
+                        <div class="bg-white rounded-xl shadow-card p-5">
+                            <h3 class="text-sm font-semibold text-slate-900 mb-4 flex items-center gap-2">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#3b82f6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                                今日时间线
+                            </h3>
+                            <div id="today-timeline" class="space-y-3 relative pl-4"></div>
+                        </div>
+
+                        <div class="bg-white rounded-xl shadow-card p-5">
+                            <h3 class="text-sm font-semibold text-slate-900 mb-4 flex items-center gap-2">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                                紧急任务
+                            </h3>
+                            <div id="urgent-tasks" class="space-y-2"></div>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-xl shadow-card p-5">
+                        <h3 class="text-sm font-semibold text-slate-900 mb-4 flex items-center gap-2">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#3b82f6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                            快速操作
+                        </h3>
+                        <div class="grid grid-cols-3 gap-4">
+                            <button onclick="app.createMeeting()" class="flex items-center gap-3 p-4 bg-gradient-to-br from-blue-50 to-blue-100 rounded-xl hover:from-blue-100 hover:to-blue-200 transition-all cursor-pointer">
+                                <div class="w-10 h-10 rounded-lg bg-blue-500 flex items-center justify-center text-white">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                                </div>
+                                <div class="text-left">
+                                    <div class="text-sm font-medium text-slate-800">新建会议</div>
+                                    <div class="text-xs text-slate-500">创建新会议</div>
+                                </div>
+                            </button>
+                            <button onclick="app.toggleQuickNote()" class="flex items-center gap-3 p-4 bg-gradient-to-br from-amber-50 to-amber-100 rounded-xl hover:from-amber-100 hover:to-amber-200 transition-all cursor-pointer">
+                                <div class="w-10 h-10 rounded-lg bg-amber-500 flex items-center justify-center text-white">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                                </div>
+                                <div class="text-left">
+                                    <div class="text-sm font-medium text-slate-800">快速速记</div>
+                                    <div class="text-xs text-slate-500">记录会议要点</div>
+                                </div>
+                            </button>
+                            <button onclick="app.createTask()" class="flex items-center gap-3 p-4 bg-gradient-to-br from-emerald-50 to-emerald-100 rounded-xl hover:from-emerald-100 hover:to-emerald-200 transition-all cursor-pointer">
+                                <div class="w-10 h-10 rounded-lg bg-emerald-500 flex items-center justify-center text-white">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+                                </div>
+                                <div class="text-left">
+                                    <div class="text-sm font-medium text-slate-800">新建任务</div>
+                                    <div class="text-xs text-slate-500">添加待办事项</div>
+                                </div>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div id="view-meetings" class="hidden flex-1 flex flex-col">
+                <div id="meeting-header" class="bg-white border-b border-slate-200 px-6 py-4">
+                    <div id="meeting-header-content" class="flex items-start justify-between">
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-center gap-3 mb-1">
+                                <h2 id="meeting-title" class="text-xl font-semibold text-slate-900">选择一个会议</h2>
+                                <span id="meeting-status" class="status-badge bg-slate-100 text-slate-600">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>未开始
+                                </span>
+                            </div>
+                            <div class="flex items-center gap-4 text-sm text-slate-500">
+                                <span class="flex items-center gap-1.5">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                                    <span id="meeting-time">--</span>
+                                </span>
+                                <span class="flex items-center gap-1.5">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                                    <span id="meeting-attendees">--</span>
+                                </span>
+                                <span class="flex items-center gap-1.5">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+                                    <a id="meeting-link" href="#" class="text-primary-600 hover:underline truncate max-w-[200px]">--</a>
+                                </span>
+                            </div>
+                        </div>
+                        <div id="meeting-actions" class="flex items-center gap-2 hidden">
+                            <button onclick="app.copyMeetingInvite()" class="flex items-center gap-1.5 px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-100 rounded-lg transition-colors">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                                复制邀请
+                            </button>
+                            <button onclick="app.editMeeting()" class="flex items-center gap-1.5 px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-100 rounded-lg transition-colors">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>
+                                编辑
+                            </button>
+                            <button onclick="app.deleteMeeting()" class="flex items-center gap-1.5 px-3 py-1.5 text-sm text-red-600 hover:bg-red-50 rounded-lg transition-colors">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <div id="meeting-tabs" class="hidden flex items-center gap-6 mt-4 border-b border-slate-200">
+                        <button onclick="app.switchMeetingTab('prep')" id="tab-prep" class="tab-active pb-3 text-sm font-medium">会前准备</button>
+                        <button onclick="app.switchMeetingTab('notes')" id="tab-notes" class="pb-3 text-sm font-medium text-slate-500 hover:text-slate-700 transition-colors">
+                            会议纪要
+                            <span id="notes-task-count" class="hidden ml-1 px-1.5 py-0.5 bg-primary-100 text-primary-700 text-xs rounded-full"></span>
+                        </button>
+                        <button onclick="app.switchMeetingTab('tasks')" id="tab-meeting-tasks" class="pb-3 text-sm font-medium text-slate-500 hover:text-slate-700 transition-colors">
+                            关联任务
+                            <span id="linked-task-count" class="hidden ml-1 px-1.5 py-0.5 bg-primary-100 text-primary-700 text-xs rounded-full"></span>
+                        </button>
+                    </div>
+                </div>
+                
+                <div id="meeting-detail-area" class="flex-1 overflow-y-auto p-6 hidden">
+                    <div id="content-prep" class="max-w-3xl mx-auto space-y-6 animate-fade-in">
+                        <div class="bg-white rounded-xl shadow-card p-5">
+                            <h3 class="text-sm font-semibold text-slate-900 mb-4 flex items-center gap-2">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#3b82f6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg>
+                                会议议程
+                            </h3>
+                            <div id="agenda-list" class="space-y-2"></div>
+                            <button onclick="app.addAgendaItem()" class="mt-3 flex items-center gap-1.5 text-sm text-primary-600 hover:text-primary-700 transition-colors">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+                                添加议程
+                            </button>
+                        </div>
+                        
+                        <div class="bg-white rounded-xl shadow-card p-5">
+                            <h3 class="text-sm font-semibold text-slate-900 mb-4 flex items-center gap-2">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#3b82f6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                                参会人员
+                            </h3>
+                            <div id="attendees-list" class="flex flex-wrap gap-2"></div>
+                            <div class="mt-3 flex items-center gap-2">
+                                <input type="text" id="new-attendee" placeholder="输入姓名，回车添加" 
+                                    class="flex-1 px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all"
+                                    onkeypress="if(event.key==='Enter') app.addAttendee()">
+                                <button onclick="app.addAttendee()" class="px-3 py-2 bg-primary-50 text-primary-600 rounded-lg text-sm hover:bg-primary-100 transition-colors">添加</button>
+                            </div>
+                        </div>
+                        
+                        <div class="bg-white rounded-xl shadow-card p-5">
+                            <h3 class="text-sm font-semibold text-slate-900 mb-4 flex items-center gap-2">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#3b82f6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.55-8.55a2.12 2.12 0 0 1 3 3z"/><path d="m16 16 2 2"/><path d="m2 2 20 20"/></svg>
+                                会前资料
+                            </h3>
+                            <textarea id="prep-materials" rows="4" placeholder="粘贴相关文档链接、背景资料等..."
+                                class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all resize-none"
+                                onblur="app.saveMaterials()"></textarea>
+                        </div>
+                    </div>
+                    
+                    <div id="content-notes" class="max-w-4xl mx-auto space-y-6 animate-fade-in hidden">
+                        <div class="bg-white rounded-xl shadow-card p-5">
+                            <div class="flex items-center justify-between mb-4">
+                                <h3 class="text-sm font-semibold text-slate-900 flex items-center gap-2">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#3b82f6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>
+                                    会议纪要
+                                </h3>
+                                <div class="flex items-center gap-2">
+                                    <div class="flex items-center bg-slate-100 rounded-lg p-0.5">
+                                        <button onclick="app.setMdMode('edit')" id="md-mode-edit" class="px-2 py-1 text-xs rounded-md bg-white text-slate-800 shadow-sm">编辑</button>
+                                        <button onclick="app.setMdMode('split')" id="md-mode-split" class="px-2 py-1 text-xs rounded-md text-slate-500 hover:text-slate-700">分栏</button>
+                                        <button onclick="app.setMdMode('preview')" id="md-mode-preview" class="px-2 py-1 text-xs rounded-md text-slate-500 hover:text-slate-700">预览</button>
+                                    </div>
+                                    <button onclick="app.generateTasksFromNotes()" class="flex items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-primary-500 to-primary-600 text-white rounded-lg text-sm font-medium hover:shadow-glow transition-all">
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4V2"/><path d="M15 16v-2"/><path d="M8 9h2"/><path d="M14 9h2"/><path d="M12 2v2"/><path d="m8.56 6.74 1.07 1.07"/><path d="m13.37 16.59 1.07 1.07"/><path d="m8.56 17.26 1.07-1.07"/><path d="m13.37 7.41 1.07-1.07"/><circle cx="12" cy="12" r="1"/></svg>
+                                        智能提取任务
+                                    </button>
+                                    <button onclick="app.exportMeetingMarkdown()" class="flex items-center gap-1.5 px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-100 rounded-lg transition-colors">
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+                                        导出MD
+                                    </button>
+                                </div>
+                            </div>
+                            
+                            <div id="md-editor-container" class="grid grid-cols-2 gap-0 border border-slate-200 rounded-lg overflow-hidden" style="min-height: 400px;">
+                                <textarea id="meeting-notes" placeholder="记录会议要点、决策、行动项...
+
+支持 Markdown 语法：
+# 一级标题
+## 二级标题
+**加粗** / *斜体*
+- 列表项
+> 引用
+`代码`
+
+建议格式：
+## 会议要点
+• 讨论内容...
+
+## 决策结论
+• ...
+
+## 行动项
+@张三 完成报告 截止明天"
+                                    class="w-full h-full px-4 py-3 text-sm border-none focus:outline-none resize-none leading-relaxed font-mono"
+                                    oninput="app.onNotesInput()"
+                                    onblur="app.saveNotes()"></textarea>
+                                <div id="md-preview-panel" class="md-preview px-4 py-3 overflow-y-auto border-l border-slate-200 bg-slate-50/50"></div>
+                            </div>
+                            
+                            <div class="mt-3 flex items-center gap-2 text-xs text-slate-500">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a7 7 0 0 1 7 7c0 3-2 6-7 9-5-3-7-6-7-9a7 7 0 0 1 7-7Z"/><path d="M12 2v8"/><path d="m12 14-1.5-1"/></svg>
+                                提示：使用 @人名 + 动作 + 截止时间 的格式，可更准确地生成任务
+                                <span id="auto-save-indicator" class="ml-2 text-emerald-500 hidden">已自动保存</span>
+                            </div>
+                        </div>
+                        
+                        <div id="linked-tasks-section" class="bg-white rounded-xl shadow-card p-5">
+                            <h3 class="text-sm font-semibold text-slate-900 mb-4 flex items-center gap-2">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#3b82f6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg>
+                                已关联任务
+                            </h3>
+                            <div id="meeting-linked-tasks" class="space-y-2"></div>
+                        </div>
+                    </div>
+                    
+                    <div id="content-meeting-tasks" class="max-w-3xl mx-auto animate-fade-in hidden">
+                        <div class="bg-white rounded-xl shadow-card p-5">
+                            <div class="flex items-center justify-between mb-4">
+                                <h3 class="text-sm font-semibold text-slate-900">本会议关联的所有任务</h3>
+                                <button onclick="app.createTaskFromMeeting()" class="flex items-center gap-1.5 px-3 py-1.5 text-sm text-primary-600 hover:bg-primary-50 rounded-lg transition-colors">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                                    添加任务
+                                </button>
+                            </div>
+                            <div id="all-meeting-tasks" class="space-y-2"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="no-meeting-selected" class="flex-1 flex items-center justify-center">
+                    <div class="text-center">
+                        <div class="w-20 h-20 mx-auto mb-4 rounded-2xl bg-slate-100 flex items-center justify-center">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                        </div>
+                        <h3 class="text-lg font-medium text-slate-600 mb-2">选择或创建一个会议</h3>
+                        <p class="text-sm text-slate-400 mb-4">从左侧列表选择会议，或新建一个会议开始</p>
+                        <button onclick="app.createMeeting()" class="px-4 py-2 bg-primary-500 text-white rounded-lg text-sm hover:bg-primary-600 transition-colors">新建会议</button>
+                    </div>
+                </div>
+            </div>
+            
+            <div id="view-tasks" class="hidden flex-1 flex flex-col">
+                <div class="bg-white border-b border-slate-200 px-6 py-3 flex items-center justify-between">
+                    <div class="flex items-center gap-4">
+                        <h2 class="text-lg font-semibold text-slate-900">任务看板</h2>
+                        <div class="flex items-center gap-2">
+                            <select id="task-filter-meeting" onchange="app.filterTasks()" class="text-sm border border-slate-200 rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-primary-500/20">
+                                <option value="">全部会议</option>
+                            </select>
+                            <select id="task-filter-priority" onchange="app.filterTasks()" class="text-sm border border-slate-200 rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-primary-500/20">
+                                <option value="">全部优先级</option>
+                                <option value="P0">P0 紧急</option>
+                                <option value="P1">P1 重要</option>
+                                <option value="P2">P2 一般</option>
+                            </select>
+                            <select id="task-filter-assignee" onchange="app.filterTasks()" class="text-sm border border-slate-200 rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-primary-500/20">
+                                <option value="">全部负责人</option>
+                            </select>
+                        </div>
+                    </div>
+                    <button onclick="app.createTask()" class="flex items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-primary-500 to-primary-600 text-white rounded-lg text-sm font-medium hover:shadow-glow transition-all">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                        新建任务
+                    </button>
+                </div>
+                
+                <div class="flex-1 overflow-x-auto p-6">
+                    <div class="flex gap-4 h-full min-w-[900px]">
+                        <div class="flex-1 flex flex-col min-w-[220px]">
+                            <div class="flex items-center justify-between mb-3 px-1">
+                                <div class="flex items-center gap-2">
+                                    <div class="w-2 h-2 rounded-full bg-slate-400"></div>
+                                    <span class="text-sm font-semibold text-slate-700">待办</span>
+                                    <span id="count-todo" class="text-xs text-slate-400">0</span>
+                                </div>
+                            </div>
+                            <div class="column-drop-zone flex-1 bg-slate-100/80 rounded-xl p-3 space-y-2 overflow-y-auto" data-status="todo" ondrop="app.dropTask(event)" ondragover="app.allowDrop(event)" ondragleave="app.dragLeave(event)"></div>
+                        </div>
+                        
+                        <div class="flex-1 flex flex-col min-w-[220px]">
+                            <div class="flex items-center justify-between mb-3 px-1">
+                                <div class="flex items-center gap-2">
+                                    <div class="w-2 h-2 rounded-full bg-primary-500 animate-pulse"></div>
+                                    <span class="text-sm font-semibold text-slate-700">进行中</span>
+                                    <span id="count-inprogress" class="text-xs text-slate-400">0</span>
+                                </div>
+                            </div>
+                            <div class="column-drop-zone flex-1 bg-slate-100/80 rounded-xl p-3 space-y-2 overflow-y-auto" data-status="inprogress" ondrop="app.dropTask(event)" ondragover="app.allowDrop(event)" ondragleave="app.dragLeave(event)"></div>
+                        </div>
+                        
+                        <div class="flex-1 flex flex-col min-w-[220px]">
+                            <div class="flex items-center justify-between mb-3 px-1">
+                                <div class="flex items-center gap-2">
+                                    <div class="w-2 h-2 rounded-full bg-emerald-500"></div>
+                                    <span class="text-sm font-semibold text-slate-700">已完成</span>
+                                    <span id="count-done" class="text-xs text-slate-400">0</span>
+                                </div>
+                            </div>
+                            <div class="column-drop-zone flex-1 bg-slate-100/80 rounded-xl p-3 space-y-2 overflow-y-auto" data-status="done" ondrop="app.dropTask(event)" ondragover="app.allowDrop(event)" ondragleave="app.dragLeave(event)"></div>
+                        </div>
+                        
+                        <div class="flex-1 flex flex-col min-w-[220px]">
+                            <div class="flex items-center justify-between mb-3 px-1">
+                                <div class="flex items-center gap-2">
+                                    <div class="w-2 h-2 rounded-full bg-slate-300"></div>
+                                    <span class="text-sm font-semibold text-slate-700">已取消</span>
+                                    <span id="count-cancelled" class="text-xs text-slate-400">0</span>
+                                </div>
+                            </div>
+                            <div class="column-drop-zone flex-1 bg-slate-100/80 rounded-xl p-3 space-y-2 overflow-y-auto" data-status="cancelled" ondrop="app.dropTask(event)" ondragover="app.allowDrop(event)" ondragleave="app.dragLeave(event)"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div id="view-insights" class="hidden flex-1 overflow-y-auto p-6">
+                <div class="max-w-5xl mx-auto space-y-6">
+                    <h2 class="text-lg font-semibold text-slate-900">数据洞察</h2>
+                    
+                    <div class="grid grid-cols-4 gap-4">
+                        <div class="bg-white rounded-xl shadow-card p-5">
+                            <div class="text-sm text-slate-500 mb-1">本周会议</div>
+                            <div class="text-2xl font-bold text-slate-900" id="insight-meetings">0</div>
+                            <div class="text-xs text-slate-400 mt-1">场</div>
+                        </div>
+                        <div class="bg-white rounded-xl shadow-card p-5">
+                            <div class="text-sm text-slate-500 mb-1">产生任务</div>
+                            <div class="text-2xl font-bold text-primary-600" id="insight-tasks">0</div>
+                            <div class="text-xs text-slate-400 mt-1">个</div>
+                        </div>
+                        <div class="bg-white rounded-xl shadow-card p-5">
+                            <div class="text-sm text-slate-500 mb-1">完成率</div>
+                            <div class="text-2xl font-bold text-emerald-600" id="insight-completion">0%</div>
+                            <div class="text-xs text-slate-400 mt-1">已完成的任务占比</div>
+                        </div>
+                        <div class="bg-white rounded-xl shadow-card p-5">
+                            <div class="text-sm text-slate-500 mb-1">逾期任务</div>
+                            <div class="text-2xl font-bold text-red-600" id="insight-overdue">0</div>
+                            <div class="text-xs text-slate-400 mt-1">个</div>
+                        </div>
+                    </div>
+                    
+                    <div class="grid grid-cols-2 gap-4">
+                        <div class="bg-white rounded-xl shadow-card p-5">
+                            <h3 class="text-sm font-semibold text-slate-900 mb-4">任务状态分布</h3>
+                            <div class="flex items-center justify-center">
+                                <svg width="160" height="160" viewBox="0 0 160 160">
+                                    <circle cx="80" cy="80" r="60" fill="none" stroke="#f1f5f9" stroke-width="16"/>
+                                    <circle id="progress-todo" cx="80" cy="80" r="60" fill="none" stroke="#94a3b8" stroke-width="16" stroke-dasharray="377" stroke-dashoffset="377" stroke-linecap="round" class="progress-ring progress-ring-circle" transform="rotate(-90 80 80)"/>
+                                    <circle id="progress-inprogress" cx="80" cy="80" r="60" fill="none" stroke="#3b82f6" stroke-width="16" stroke-dasharray="377" stroke-dashoffset="377" stroke-linecap="round" class="progress-ring progress-ring-circle" transform="rotate(-90 80 80)"/>
+                                    <circle id="progress-done" cx="80" cy="80" r="60" fill="none" stroke="#10b981" stroke-width="16" stroke-dasharray="377" stroke-dashoffset="377" stroke-linecap="round" class="progress-ring progress-ring-circle" transform="rotate(-90 80 80)"/>
+                                    <text x="80" y="76" text-anchor="middle" class="text-lg font-bold" id="progress-total" fill="#475569">0</text>
+                                    <text x="80" y="92" text-anchor="middle" class="text-xs" fill="#94a3b8">总任务</text>
+                                </svg>
+                            </div>
+                            <div class="flex justify-center gap-4 mt-4 text-xs">
+                                <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-slate-400"></span>待办</span>
+                                <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-primary-500"></span>进行中</span>
+                                <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-500"></span>已完成</span>
+                            </div>
+                        </div>
+                        
+                        <div class="bg-white rounded-xl shadow-card p-5">
+                            <h3 class="text-sm font-semibold text-slate-900 mb-4">会议效率排行</h3>
+                            <div id="meeting-efficiency-list" class="space-y-3"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <aside id="sidebar-right" class="w-64 bg-white border-l border-slate-200 flex flex-col hidden">
+            <div class="p-4 border-b border-slate-100">
+                <h3 class="text-sm font-semibold text-slate-900 flex items-center gap-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#3b82f6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a7 7 0 0 1 7 7c0 3-2 6-7 9-5-3-7-6-7-9a7 7 0 0 1 7-7Z"/><path d="M12 2v8"/><path d="m12 14-1.5-1"/></svg>
+                    今日待办
+                </h3>
+            </div>
+            <div class="flex-1 overflow-y-auto p-4">
+                <div id="sidebar-tasks" class="space-y-2"></div>
+            </div>
+            <div class="p-4 border-t border-slate-100">
+                <div class="text-xs text-slate-500 mb-2">快捷操作</div>
+                <div class="space-y-1">
+                    <div class="text-xs text-slate-400 flex items-center gap-1.5">
+                        <kbd class="px-1.5 py-0.5 bg-slate-100 rounded text-slate-500">Ctrl+N</kbd> 新建会议
+                    </div>
+                    <div class="text-xs text-slate-400 flex items-center gap-1.5">
+                        <kbd class="px-1.5 py-0.5 bg-slate-100 rounded text-slate-500">Ctrl+T</kbd> 新建任务
+                    </div>
+                    <div class="text-xs text-slate-400 flex items-center gap-1.5">
+                        <kbd class="px-1.5 py-0.5 bg-slate-100 rounded text-slate-500">Ctrl+Q</kbd> 快速速记
+                    </div>
+                    <div class="text-xs text-slate-400 flex items-center gap-1.5">
+                        <kbd class="px-1.5 py-0.5 bg-slate-100 rounded text-slate-500">Esc</kbd> 关闭弹窗
+                    </div>
+                </div>
+            </div>
+        </aside>
+    </div>
+
+    <!-- Reminder Panel -->
+    <div id="reminder-panel" class="fixed bottom-4 right-4 w-80 bg-white rounded-xl shadow-2xl z-50 hidden animate-slide-up">
+        <div class="p-4 border-b border-slate-100 flex items-center justify-between">
+            <h3 class="text-sm font-semibold text-slate-900">提醒中心</h3>
+            <button onclick="app.toggleReminders()" class="p-1 hover:bg-slate-100 rounded transition-colors">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+        </div>
+        <div id="reminder-list" class="max-h-80 overflow-y-auto p-4 space-y-2"></div>
+    </div>
+
+    <!-- Meeting Modal -->
+    <div id="meeting-modal" class="fixed inset-0 z-50 hidden">
+        <div class="absolute inset-0 bg-black/40 backdrop-blur-sm" onclick="app.closeMeetingModal()"></div>
+        <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-lg bg-white rounded-2xl shadow-2xl animate-scale-in">
+            <div class="p-6">
+                <div class="flex items-center justify-between mb-6">
+                    <h3 class="text-lg font-semibold text-slate-900" id="meeting-modal-title">新建会议</h3>
+                    <button onclick="app.closeMeetingModal()" class="p-1 hover:bg-slate-100 rounded-lg transition-colors">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                    </button>
+                </div>
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">会议主题</label>
+                        <input type="text" id="modal-meeting-title" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all" placeholder="输入会议主题">
+                    </div>
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">开始时间</label>
+                            <input type="datetime-local" id="modal-meeting-time" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">时长（分钟）</label>
+                            <input type="number" id="modal-meeting-duration" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all" placeholder="30" value="30">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">会议链接</label>
+                        <input type="text" id="modal-meeting-link" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all" placeholder="https://...">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">参会人（用逗号分隔）</label>
+                        <input type="text" id="modal-meeting-attendees" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all" placeholder="张三, 李四, 王五">
+                    </div>
+                </div>
+                <div class="flex justify-end gap-3 mt-6">
+                    <button onclick="app.closeMeetingModal()" class="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg transition-colors">取消</button>
+                    <button onclick="app.saveMeeting()" class="px-4 py-2 bg-gradient-to-r from-primary-500 to-primary-600 text-white rounded-lg text-sm font-medium hover:shadow-glow transition-all">保存</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Task Modal -->
+    <div id="task-modal" class="fixed inset-0 z-50 hidden">
+        <div class="absolute inset-0 bg-black/40 backdrop-blur-sm" onclick="app.closeTaskModal()"></div>
+        <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-lg bg-white rounded-2xl shadow-2xl animate-scale-in">
+            <div class="p-6">
+                <div class="flex items-center justify-between mb-6">
+                    <h3 class="text-lg font-semibold text-slate-900" id="task-modal-title">新建任务</h3>
+                    <button onclick="app.closeTaskModal()" class="p-1 hover:bg-slate-100 rounded-lg transition-colors">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                    </button>
+                </div>
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">任务内容</label>
+                        <textarea id="modal-task-content" rows="3" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all resize-none" placeholder="描述任务内容..."></textarea>
+                    </div>
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">负责人</label>
+                            <input type="text" id="modal-task-assignee" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all" placeholder="@人名">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">截止时间</label>
+                            <input type="datetime-local" id="modal-task-deadline" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all">
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">优先级</label>
+                            <select id="modal-task-priority" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all">
+                                <option value="P2">P2 - 一般</option>
+                                <option value="P1">P1 - 重要</option>
+                                <option value="P0">P0 - 紧急</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">关联会议</label>
+                            <select id="modal-task-meeting" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all">
+                                <option value="">无</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <div class="flex justify-end gap-3 mt-6">
+                    <button onclick="app.closeTaskModal()" class="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg transition-colors">取消</button>
+                    <button onclick="app.saveTask()" class="px-4 py-2 bg-gradient-to-r from-primary-500 to-primary-600 text-white rounded-lg text-sm font-medium hover:shadow-glow transition-all">保存</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Quick Note Modal -->
+    <div id="quick-note-modal" class="fixed inset-0 z-50 hidden">
+        <div class="absolute inset-0 bg-black/30" onclick="app.closeQuickNote()"></div>
+        <div class="absolute bottom-6 right-6 w-full max-w-xl bg-white rounded-2xl shadow-2xl animate-slide-up">
+            <div class="p-5">
+                <div class="flex items-center justify-between mb-4">
+                    <h3 class="text-lg font-semibold text-slate-900 flex items-center gap-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3b82f6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                        会议速记
+                    </h3>
+                    <button onclick="app.closeQuickNote()" class="p-1 hover:bg-slate-100 rounded-lg transition-colors">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                    </button>
+                </div>
+                <div class="space-y-3">
+                    <select id="quick-note-meeting" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all text-sm">
+                        <option value="">选择关联会议（可选）</option>
+                    </select>
+                    <textarea id="quick-note-content" rows="6" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all resize-none text-sm" placeholder="快速记录会议要点...
+
+格式建议：
+- 要点：...
+- 决策：...
+- 行动：@人名 做什么 截止时间"></textarea>
+                </div>
+                <div class="flex justify-end gap-3 mt-4">
+                    <button onclick="app.saveQuickNoteAsTask()" class="px-4 py-2 text-sm text-primary-600 hover:bg-primary-50 rounded-lg transition-colors">保存为任务</button>
+                    <button onclick="app.saveQuickNote()" class="px-4 py-2 bg-gradient-to-r from-primary-500 to-primary-600 text-white rounded-lg text-sm font-medium hover:shadow-glow transition-all">保存到纪要</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Task Drawer -->
+    <div id="task-drawer" class="fixed inset-0 z-50 hidden">
+        <div class="absolute inset-0 bg-black/20" onclick="app.closeTaskDrawer()"></div>
+        <div class="absolute right-0 top-0 bottom-0 w-full max-w-md bg-white shadow-2xl animate-slide-up overflow-y-auto">
+            <div class="p-6">
+                <div class="flex items-center justify-between mb-6">
+                    <h3 class="text-lg font-semibold text-slate-900">任务详情</h3>
+                    <button onclick="app.closeTaskDrawer()" class="p-1 hover:bg-slate-100 rounded-lg transition-colors">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                    </button>
+                </div>
+                <div id="task-drawer-content" class="space-y-4"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Extract Tasks Confirmation Modal -->
+    <div id="extract-modal" class="fixed inset-0 z-50 hidden">
+        <div class="absolute inset-0 bg-black/40 backdrop-blur-sm" onclick="app.closeExtractModal()"></div>
+        <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-lg bg-white rounded-2xl shadow-2xl animate-scale-in max-h-[80vh] flex flex-col">
+            <div class="p-6 flex-shrink-0">
+                <div class="flex items-center justify-between mb-4">
+                    <h3 class="text-lg font-semibold text-slate-900">识别到的任务</h3>
+                    <button onclick="app.closeExtractModal()" class="p-1 hover:bg-slate-100 rounded-lg transition-colors">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                    </button>
+                </div>
+                <p class="text-sm text-slate-500 mb-4">以下是从纪要中识别到的任务，请确认后创建：</p>
+            </div>
+            <div id="extract-tasks-list" class="flex-1 overflow-y-auto px-6 space-y-3 max-h-96"></div>
+            <div class="p-6 border-t border-slate-100 flex-shrink-0">
+                <div class="flex justify-end gap-3">
+                    <button onclick="app.closeExtractModal()" class="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg transition-colors">取消</button>
+                    <button onclick="app.confirmExtractedTasks()" class="px-4 py-2 bg-gradient-to-r from-primary-500 to-primary-600 text-white rounded-lg text-sm font-medium hover:shadow-glow transition-all">确认创建</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Import Modal -->
+    <div id="import-modal" class="fixed inset-0 z-50 hidden">
+        <div class="absolute inset-0 bg-black/40 backdrop-blur-sm" onclick="app.closeImportModal()"></div>
+        <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-lg bg-white rounded-2xl shadow-2xl animate-scale-in">
+            <div class="p-6">
+                <div class="flex items-center justify-between mb-6">
+                    <h3 class="text-lg font-semibold text-slate-900">导入数据</h3>
+                    <button onclick="app.closeImportModal()" class="p-1 hover:bg-slate-100 rounded-lg transition-colors">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                    </button>
+                </div>
+                <div class="space-y-4">
+                    <p class="text-sm text-slate-500">粘贴之前导出的 JSON 数据：</p>
+                    <textarea id="import-data" rows="8" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all resize-none text-sm font-mono" placeholder='{"meetings":[],"tasks":[]}'></textarea>
+                </div>
+                <div class="flex justify-end gap-3 mt-6">
+                    <button onclick="app.closeImportModal()" class="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg transition-colors">取消</button>
+                    <button onclick="app.confirmImport()" class="px-4 py-2 bg-gradient-to-r from-primary-500 to-primary-600 text-white rounded-lg text-sm font-medium hover:shadow-glow transition-all">导入</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+const app = {
+    data: {
+        meetings: [],
+        tasks: [],
+        currentMeetingId: null,
+        currentView: 'dashboard',
+        currentMeetingTab: 'prep',
+        editingMeetingId: null,
+        editingTaskId: null,
+        draggedTaskId: null,
+        historyExpanded: false,
+        taskFilters: { meeting: '', priority: '', assignee: '' },
+        mdMode: 'split',
+        autoSaveTimer: null,
+        remindersDismissed: [],
+        extractedTasks: []
+    },
+
+    init() {
+        this.loadData();
+        this.initDemoData();
+        this.renderDashboard();
+        this.updateFilterOptions();
+        this.checkReminders();
+        setInterval(() => this.checkReminders(), 60000);
+        document.addEventListener('keydown', (e) => {
+            if ((e.ctrlKey || e.metaKey) && !e.shiftKey) {
+                const tag = document.activeElement.tagName.toLowerCase();
+                if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+                switch (e.key.toLowerCase()) {
+                    case 'n': e.preventDefault(); this.createMeeting(); break;
+                    case 't': e.preventDefault(); this.createTask(); break;
+                    case 'q': e.preventDefault(); this.toggleQuickNote(); break;
+                }
+            }
+            if (e.key === 'Escape') {
+                this.closeMeetingModal();
+                this.closeTaskModal();
+                this.closeQuickNote();
+                this.closeTaskDrawer();
+                this.closeExtractModal();
+                this.closeImportModal();
+                document.getElementById('reminder-panel').classList.add('hidden');
+            }
+        });
+        const now = new Date();
+        const hour = now.getHours();
+        let greeting = '你好';
+        if (hour < 6) greeting = '夜深了';
+        else if (hour < 12) greeting = '早上好';
+        else if (hour < 18) greeting = '下午好';
+        else greeting = '晚上好';
+        document.getElementById('greeting-text').textContent = `${greeting}，今天是 ${now.getFullYear()}年${now.getMonth()+1}月${now.getDate()}日`;
+        const days = ['周日','周一','周二','周三','周四','周五','周六'];
+        document.getElementById('date-text').textContent = `${days[now.getDay()]}`;
+        this.switchView('dashboard');
+    },
+
+    loadData() {
+        try {
+            const saved = localStorage.getItem('meetingFlowV2Data');
+            if (saved) {
+                const parsed = JSON.parse(saved);
+                this.data.meetings = parsed.meetings || [];
+                this.data.tasks = parsed.tasks || [];
+            }
+        } catch (e) { console.error('Load error:', e); }
+    },
+
+    saveData() {
+        try {
+            localStorage.setItem('meetingFlowV2Data', JSON.stringify({
+                meetings: this.data.meetings,
+                tasks: this.data.tasks,
+                savedAt: new Date().toISOString()
+            }));
+        } catch (e) { console.error('Save error:', e); }
+    },
+
+    generateId() {
+        return Date.now().toString(36) + Math.random().toString(36).substr(2);
+    },
+
+    initDemoData() {
+        if (this.data.meetings.length > 0) return;
+        const now = new Date();
+        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const tomorrow = new Date(today.getTime() + 86400000);
+        const yesterday = new Date(today.getTime() - 86400000);
+
+        this.data.meetings = [
+            {
+                id: 'm1', title: '产品周会',
+                time: new Date(today.getTime() + 10 * 3600000).toISOString(),
+                duration: 60, link: 'https://zoom.us/j/123456789',
+                attendees: ['张三', '李四', '王五'],
+                agenda: [
+                    { id: 'a1', content: '上周迭代回顾', duration: 15 },
+                    { id: 'a2', content: '本周需求评审', duration: 30 },
+                    { id: 'a3', content: '技术方案讨论', duration: 15 }
+                ],
+                materials: '相关文档：\n• PRD：https://docs.example.com/prd\n• 设计稿：https://figma.example.com',
+                notes: '## 会议要点\n\n• 上周迭代按时完成，无延期\n• 用户反馈收集到3个高优先级需求\n\n## 决策结论\n\n• 确定Q3产品路线图\n• 技术选型采用方案B\n\n## 行动项\n\n• @张三 整理用户反馈报告 截止周三\n• @李四 输出技术方案文档 截止周五\n• @王五 更新产品原型 截止明天'
+            },
+            {
+                id: 'm2', title: '项目评审会',
+                time: new Date(tomorrow.getTime() + 14 * 3600000).toISOString(),
+                duration: 90, link: 'https://tencentMeeting.com/abc',
+                attendees: ['赵六', '钱七'],
+                agenda: [
+                    { id: 'a4', content: '项目进度汇报', duration: 30 },
+                    { id: 'a5', content: '风险点讨论', duration: 30 },
+                    { id: 'a6', content: '下阶段计划', duration: 30 }
+                ],
+                materials: '', notes: ''
+            },
+            {
+                id: 'm3', title: '季度复盘',
+                time: new Date(yesterday.getTime() + 14 * 3600000).toISOString(),
+                duration: 120, link: '',
+                attendees: ['全员'],
+                agenda: [], materials: '',
+                notes: '## 季度复盘\n\n整体进展良好，完成率达85%\n\n## 改进方向\n\n• 加强跨部门协作\n• 优化排期流程'
+            }
+        ];
+
+        this.data.tasks = [
+            {
+                id: 't1', content: '整理用户反馈报告', assignee: '张三',
+                deadline: new Date(today.getTime() + 2 * 86400000 + 18 * 3600000).toISOString(),
+                priority: 'P1', status: 'todo', sourceMeetingId: 'm1',
+                sourceNote: '@张三 整理用户反馈报告 截止周三', createdAt: now.toISOString()
+            },
+            {
+                id: 't2', content: '输出技术方案文档', assignee: '李四',
+                deadline: new Date(today.getTime() + 4 * 86400000 + 18 * 3600000).toISOString(),
+                priority: 'P0', status: 'inprogress', sourceMeetingId: 'm1',
+                sourceNote: '@李四 输出技术方案文档 截止周五', createdAt: now.toISOString()
+            },
+            {
+                id: 't3', content: '更新产品原型', assignee: '王五',
+                deadline: new Date(tomorrow.getTime() + 18 * 3600000).toISOString(),
+                priority: 'P2', status: 'done', sourceMeetingId: 'm1',
+                sourceNote: '@王五 更新产品原型 截止明天', createdAt: now.toISOString(),
+                completedAt: now.toISOString()
+            },
+            {
+                id: 't4', content: '修复登录页面Bug', assignee: '赵六',
+                deadline: new Date(yesterday.getTime() + 18 * 3600000).toISOString(),
+                priority: 'P0', status: 'todo', sourceMeetingId: 'm3',
+                sourceNote: 'TODO: 修复登录页面Bug', createdAt: now.toISOString()
+            }
+        ];
+        this.saveData();
+    },
+
+    switchView(view) {
+        this.data.currentView = view;
+        document.querySelectorAll('.nav-btn').forEach(btn => btn.classList.remove('nav-active'));
+        const activeBtn = document.getElementById(`nav-${view}`);
+        if (activeBtn) activeBtn.classList.add('nav-active');
+
+        ['dashboard', 'meetings', 'tasks', 'insights'].forEach(v => {
+            const el = document.getElementById(`view-${v}`);
+            if (el) el.classList.toggle('hidden', v !== view);
+        });
+
+        document.getElementById('sidebar-left').classList.toggle('hidden', view !== 'meetings');
+        document.getElementById('sidebar-right').classList.toggle('hidden', view !== 'meetings');
+
+        if (view === 'dashboard') this.renderDashboard();
+        else if (view === 'meetings') this.renderMeetingList();
+        else if (view === 'tasks') this.renderTaskBoard();
+        else if (view === 'insights') this.renderInsights();
+
+        if (view === 'meetings' && this.data.currentMeetingId) {
+            this.showMeetingDetail();
+        }
+    },
+
+    renderDashboard() {
+        const now = new Date();
+        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const tomorrow = new Date(today.getTime() + 86400000);
+        const weekStart = new Date(today.getTime() - today.getDay() * 86400000);
+
+        const todayMeetings = this.data.meetings.filter(m => {
+            const mt = new Date(m.time);
+            return mt.getFullYear() === today.getFullYear() && mt.getMonth() === today.getMonth() && mt.getDate() === today.getDate();
+        }).sort((a, b) => new Date(a.time) - new Date(b.time));
+
+        const activeTasks = this.data.tasks.filter(t => t.status !== 'done' && t.status !== 'cancelled');
+        const overdueTasks = activeTasks.filter(t => t.deadline && new Date(t.deadline) < now);
+        
+        const weekTasks = this.data.tasks.filter(t => new Date(t.createdAt) >= weekStart);
+        const weekDone = weekTasks.filter(t => t.status === 'done');
+        const completionRate = weekTasks.length > 0 ? Math.round(weekDone.length / weekTasks.length * 100) : 0;
+
+        document.getElementById('dash-today-meetings').textContent = todayMeetings.length;
+        document.getElementById('dash-todo-tasks').textContent = activeTasks.length;
+        document.getElementById('dash-overdue-tasks').textContent = overdueTasks.length;
+        document.getElementById('dash-completion-rate').textContent = completionRate + '%';
+
+        const timelineEl = document.getElementById('today-timeline');
+        if (todayMeetings.length === 0) {
+            timelineEl.innerHTML = '<div class="text-sm text-slate-400 py-4 text-center">今天没有会议</div>';
+        } else {
+            timelineEl.innerHTML = todayMeetings.map(m => {
+                const time = new Date(m.time);
+                const timeStr = `${time.getHours().toString().padStart(2,'0')}:${time.getMinutes().toString().padStart(2,'0')}`;
+                const endTime = new Date(time.getTime() + m.duration * 60000);
+                const endStr = `${endTime.getHours().toString().padStart(2,'0')}:${endTime.getMinutes().toString().padStart(2,'0')}`;
+                
+                let statusClass = 'bg-slate-100 text-slate-600';
+                let statusText = '未开始';
+                if (now >= time && now <= endTime) { statusClass = 'bg-primary-100 text-primary-700'; statusText = '进行中'; }
+                else if (now > endTime) { statusClass = 'bg-emerald-100 text-emerald-700'; statusText = '已结束'; }
+
+                return `
+                    <div class="flex items-center gap-3 p-3 bg-slate-50 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer" onclick="app.selectMeeting('${m.id}')">
+                        <div class="text-center min-w-[50px]">
+                            <div class="text-sm font-semibold text-slate-800">${timeStr}</div>
+                            <div class="text-xs text-slate-400">${endStr}</div>
+                        </div>
+                        <div class="w-px h-8 bg-slate-200"></div>
+                        <div class="flex-1 min-w-0">
+                            <div class="text-sm font-medium text-slate-800 truncate">${m.title}</div>
+                            <div class="text-xs text-slate-500">${m.attendees.length}人参会</div>
+                        </div>
+                        <span class="status-badge ${statusClass}">${statusText}</span>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        const urgentEl = document.getElementById('urgent-tasks');
+        const urgent = activeTasks
+            .filter(t => !t.deadline || (t.deadline && new Date(t.deadline) < new Date(now.getTime() + 2 * 86400000)))
+            .sort((a, b) => {
+                if (a.deadline && b.deadline) return new Date(a.deadline) - new Date(b.deadline);
+                if (a.deadline) return -1;
+                return 1;
+            })
+            .slice(0, 5);
+
+        if (urgent.length === 0) {
+            urgentEl.innerHTML = '<div class="text-sm text-slate-400 py-4 text-center">暂无紧急任务</div>';
+        } else {
+            urgentEl.innerHTML = urgent.map(t => {
+                const isOverdue = t.deadline && new Date(t.deadline) < now;
+                let timeLabel = '';
+                if (t.deadline) {
+                    const diff = Math.floor((new Date(t.deadline) - now) / 86400000);
+                    if (diff < 0) timeLabel = `<span class="text-red-500">已逾期</span>`;
+                    else if (diff === 0) timeLabel = `<span class="text-amber-500">今天截止</span>`;
+                    else if (diff === 1) timeLabel = `<span class="text-amber-500">明天截止</span>`;
+                    else timeLabel = `<span class="text-slate-400">${diff}天后截止</span>`;
+                } else {
+                    timeLabel = `<span class="text-slate-400">无截止</span>`;
+                }
+                return `
+                    <div class="flex items-center gap-3 p-3 bg-slate-50 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer" onclick="app.openTaskDrawer('${t.id}')">
+                        <span class="priority-${t.priority.toLowerCase()} text-xs px-2 py-0.5 rounded-full font-medium">${t.priority}</span>
+                        <div class="flex-1 min-w-0">
+                            <div class="text-sm text-slate-800 truncate">${t.content}</div>
+                            <div class="text-xs text-slate-500">${t.assignee || '未分配'}</div>
+                        </div>
+                        <div class="text-xs">${timeLabel}</div>
+                    </div>
+                `;
+            }).join('');
+        }
+    },
+
+    renderMeetingList() {
+        const now = new Date();
+        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const tomorrow = new Date(today.getTime() + 86400000);
+
+        const todayMeetings = [];
+        const upcomingMeetings = [];
+        const historyMeetings = [];
+
+        const sorted = [...this.data.meetings].sort((a, b) => new Date(a.time) - new Date(b.time));
+        sorted.forEach(meeting => {
+            const mt = new Date(meeting.time);
+            const md = new Date(mt.getFullYear(), mt.getMonth(), mt.getDate());
+            if (md.getTime() === today.getTime()) todayMeetings.push(meeting);
+            else if (mt >= tomorrow) upcomingMeetings.push(meeting);
+            else historyMeetings.push(meeting);
+        });
+
+        const renderGroup = (containerId, meetings, collapsed = false) => {
+            const container = document.getElementById(containerId);
+            if (!container) return;
+            if (meetings.length === 0) { container.innerHTML = '<div class="px-3 py-2 text-sm text-slate-400">暂无会议</div>'; return; }
+            if (collapsed && containerId === 'history-meetings') { container.innerHTML = ''; return; }
+            container.innerHTML = meetings.map(meeting => {
+                const isActive = meeting.id === this.data.currentMeetingId;
+                const time = new Date(meeting.time);
+                const timeStr = `${time.getHours().toString().padStart(2,'0')}:${time.getMinutes().toString().padStart(2,'0')}`;
+                const linkedTasks = this.data.tasks.filter(t => t.sourceMeetingId === meeting.id && t.status !== 'done' && t.status !== 'cancelled');
+                return `
+                    <div class="meeting-item px-3 py-2.5 rounded-lg cursor-pointer ${isActive ? 'active' : ''}" onclick="app.selectMeeting('${meeting.id}')">
+                        <div class="flex items-center justify-between">
+                            <div class="font-medium text-sm text-slate-800 truncate">${meeting.title}</div>
+                            ${linkedTasks.length > 0 ? `<span class="text-xs bg-primary-100 text-primary-700 px-1.5 py-0.5 rounded-full">${linkedTasks.length}</span>` : ''}
+                        </div>
+                        <div class="flex items-center gap-2 mt-1 text-xs text-slate-500">
+                            <span>${timeStr}</span><span>•</span><span>${meeting.duration}分钟</span><span>•</span><span>${meeting.attendees.length}人</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        };
+
+        renderGroup('today-meetings', todayMeetings);
+        renderGroup('upcoming-meetings', upcomingMeetings);
+        renderGroup('history-meetings', historyMeetings, !this.data.historyExpanded);
+    },
+
+    selectMeeting(meetingId) {
+        this.data.currentMeetingId = meetingId;
+        this.data.currentMeetingTab = 'prep';
+        this.renderMeetingList();
+        this.showMeetingDetail();
+        this.switchMeetingTab('prep');
+    },
+
+    showMeetingDetail() {
+        const meeting = this.data.meetings.find(m => m.id === this.data.currentMeetingId);
+        document.getElementById('no-meeting-selected').classList.add('hidden');
+        document.getElementById('meeting-detail-area').classList.remove('hidden');
+        document.getElementById('meeting-tabs').classList.remove('hidden');
+        document.getElementById('meeting-actions').classList.remove('hidden');
+
+        if (!meeting) return;
+
+        const time = new Date(meeting.time);
+        const timeStr = `${time.getFullYear()}/${(time.getMonth()+1).toString().padStart(2,'0')}/${time.getDate().toString().padStart(2,'0')} ${time.getHours().toString().padStart(2,'0')}:${time.getMinutes().toString().padStart(2,'0')}`;
+
+        document.getElementById('meeting-title').textContent = meeting.title;
+        document.getElementById('meeting-time').textContent = `${timeStr} (${meeting.duration}分钟)`;
+        document.getElementById('meeting-attendees').textContent = meeting.attendees.join('、');
+        document.getElementById('meeting-link').textContent = meeting.link || '无';
+        document.getElementById('meeting-link').href = meeting.link || '#';
+
+        const now = new Date();
+        const meetingTime = new Date(meeting.time);
+        const endTime = new Date(meetingTime.getTime() + meeting.duration * 60000);
+        let statusText = '未开始', statusClass = 'bg-slate-100 text-slate-600', dotClass = 'bg-slate-400';
+        if (now >= meetingTime && now <= endTime) { statusText = '进行中'; statusClass = 'bg-primary-100 text-primary-700'; dotClass = 'bg-primary-500'; }
+        else if (now > endTime) { statusText = '已结束'; statusClass = 'bg-emerald-100 text-emerald-700'; dotClass = 'bg-emerald-500'; }
+        document.getElementById('meeting-status').className = `status-badge ${statusClass}`;
+        document.getElementById('meeting-status').innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${dotClass}"></span>${statusText}`;
+
+        this.renderAgenda();
+        this.renderAttendees();
+        document.getElementById('prep-materials').value = meeting.materials || '';
+        document.getElementById('meeting-notes').value = meeting.notes || '';
+
+        this.renderMarkdownPreview();
+
+        const linkedTasks = this.data.tasks.filter(t => t.sourceMeetingId === meeting.id);
+        const undoneCount = linkedTasks.filter(t => t.status !== 'done' && t.status !== 'cancelled').length;
+        const notesCountEl = document.getElementById('notes-task-count');
+        if (undoneCount > 0) { notesCountEl.textContent = undoneCount; notesCountEl.classList.remove('hidden'); }
+        else { notesCountEl.classList.add('hidden'); }
+
+        const linkedCountEl = document.getElementById('linked-task-count');
+        if (linkedTasks.length > 0) { linkedCountEl.textContent = linkedTasks.length; linkedCountEl.classList.remove('hidden'); }
+        else { linkedCountEl.classList.add('hidden'); }
+
+        this.renderMeetingLinkedTasks();
+        this.renderSidebarTasks();
+    },
+
+    switchMeetingTab(tab) {
+        this.data.currentMeetingTab = tab;
+        ['prep', 'notes', 'tasks'].forEach(t => {
+            const btnId = t === 'tasks' ? 'tab-meeting-tasks' : `tab-${t}`;
+            const el = document.getElementById(btnId);
+            if (el) {
+                if (t === tab) { el.classList.add('tab-active'); el.classList.remove('text-slate-500'); }
+                else { el.classList.remove('tab-active'); el.classList.add('text-slate-500'); }
+            }
+            const contentId = t === 'tasks' ? 'content-meeting-tasks' : `content-${t}`;
+            const contentEl = document.getElementById(contentId);
+            if (contentEl) contentEl.classList.toggle('hidden', t !== tab);
+        });
+        if (tab === 'tasks') this.renderMeetingLinkedTasks();
+    },
+
+    setMdMode(mode) {
+        this.data.mdMode = mode;
+        ['edit', 'split', 'preview'].forEach(m => {
+            const btn = document.getElementById(`md-mode-${m}`);
+            if (btn) {
+                if (m === mode) { btn.className = 'px-2 py-1 text-xs rounded-md bg-white text-slate-800 shadow-sm'; }
+                else { btn.className = 'px-2 py-1 text-xs rounded-md text-slate-500 hover:text-slate-700'; }
+            }
+        });
+        const container = document.getElementById('md-editor-container');
+        const editor = document.getElementById('meeting-notes');
+        const preview = document.getElementById('md-preview-panel');
+        if (mode === 'edit') {
+            container.className = 'border border-slate-200 rounded-lg overflow-hidden';
+            container.style.gridTemplateColumns = '';
+            preview.classList.add('hidden');
+        } else if (mode === 'split') {
+            container.className = 'grid grid-cols-2 gap-0 border border-slate-200 rounded-lg overflow-hidden';
+            container.style.minHeight = '400px';
+            preview.classList.remove('hidden');
+            preview.classList.remove('hidden');
+            preview.style.display = '';
+        } else {
+            container.className = 'border border-slate-200 rounded-lg overflow-hidden';
+            container.style.gridTemplateColumns = '';
+            preview.classList.remove('hidden');
+            preview.style.display = '';
+            preview.style.borderLeft = 'none';
+        }
+        if (mode !== 'edit') this.renderMarkdownPreview();
+    },
+
+    parseMarkdown(text) {
+        if (!text) return '';
+        let html = text;
+        html = html.replace(/```([\s\S]*?)```/g, '<pre><code>$1</code></pre>');
+        html = html.replace(/^### (.+)$/gm, '<h3>$1</h3>');
+        html = html.replace(/^## (.+)$/gm, '<h2>$1</h2>');
+        html = html.replace(/^# (.+)$/gm, '<h1>$1</h1>');
+        html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+        html = html.replace(/\*(.+?)\*/g, '<em>$1</em>');
+        html = html.replace(/`(.+?)`/g, '<code>$1</code>');
+        html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank">$1</a>');
+        html = html.replace(/^> (.+)$/gm, '<blockquote>$1</blockquote>');
+        html = html.replace(/^---$/gm, '<hr>');
+        html = html.replace(/^[-*] (.+)$/gm, '<li>$1</li>');
+        html = html.replace(/^(\d+)\. (.+)$/gm, '<li>$1. $2</li>');
+        const liBlocks = html.split('<li>');
+        let result = liBlocks[0];
+        for (let i = 1; i < liBlocks.length; i++) {
+            const block = liBlocks[i];
+            const hasEnd = block.includes('</li>');
+            result += hasEnd ? `<ul><li>${block}` : `<li>${block}`;
+        }
+        html = result.replace(/<\/li>(?!\s*<\/ul>|<\/li>)/g, '</li></ul>');
+        html = html.replace(/\n{2,}/g, '</p><p>');
+        html = html.replace(/\n/g, '<br>');
+        html = '<p>' + html + '</p>';
+        html = html.replace(/<p><(h[1-3]|ul|ol|pre|blockquote|hr)/g, '<$1');
+        html = html.replace(/<\/(h[1-3]|ul|ol|pre|blockquote)><\/p>/g, '</$1>');
+        html = html.replace(/<p><\/p>/g, '');
+        return html;
+    },
+
+    renderMarkdownPreview() {
+        const notes = document.getElementById('meeting-notes').value;
+        const preview = document.getElementById('md-preview-panel');
+        if (preview) preview.innerHTML = this.parseMarkdown(notes) || '<div class="text-sm text-slate-400">预览区</div>';
+    },
+
+    onNotesInput() {
+        this.renderMarkdownPreview();
+        clearTimeout(this.data.autoSaveTimer);
+        document.getElementById('auto-save-indicator').classList.add('hidden');
+        this.data.autoSaveTimer = setTimeout(() => {
+            this.saveNotes();
+            const indicator = document.getElementById('auto-save-indicator');
+            if (indicator) { indicator.classList.remove('hidden'); setTimeout(() => indicator.classList.add('hidden'), 2000); }
+        }, 3000);
+    },
+
+    renderAgenda() {
+        const meeting = this.data.meetings.find(m => m.id === this.data.currentMeetingId);
+        if (!meeting) return;
+        const container = document.getElementById('agenda-list');
+        if (!meeting.agenda || meeting.agenda.length === 0) {
+            container.innerHTML = '<div class="text-sm text-slate-400 py-2">暂无议程，点击添加</div>';
+            return;
+        }
+        const totalDuration = meeting.agenda.reduce((sum, item) => sum + (item.duration || 0), 0);
+        container.innerHTML = meeting.agenda.map((item, index) => `
+            <div class="flex items-center gap-2 group">
+                <span class="text-xs text-slate-400 w-5">${index + 1}.</span>
+                <input type="text" value="${item.content}" 
+                    class="flex-1 px-2 py-1.5 text-sm border border-transparent rounded hover:border-slate-200 focus:border-primary-500 focus:outline-none transition-all"
+                    onblur="app.updateAgendaItem('${item.id}', this.value)" placeholder="议程内容">
+                <input type="number" value="${item.duration || ''}" 
+                    class="w-16 px-2 py-1.5 text-sm border border-transparent rounded hover:border-slate-200 focus:border-primary-500 focus:outline-none transition-all text-center"
+                    onblur="app.updateAgendaDuration('${item.id}', this.value)" placeholder="分钟">
+                <button onclick="app.removeAgendaItem('${item.id}')" class="opacity-0 group-hover:opacity-100 p-1 hover:bg-red-50 text-red-500 rounded transition-all">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+        `).join('') + `<div class="text-xs text-slate-400 mt-2">总计：${totalDuration}分钟</div>`;
+    },
+
+    addAgendaItem() {
+        const meeting = this.data.meetings.find(m => m.id === this.data.currentMeetingId);
+        if (!meeting) return;
+        if (!meeting.agenda) meeting.agenda = [];
+        meeting.agenda.push({ id: this.generateId(), content: '', duration: 15 });
+        this.saveData();
+        this.renderAgenda();
+    },
+
+    updateAgendaItem(itemId, content) {
+        const meeting = this.data.meetings.find(m => m.id === this.data.currentMeetingId);
+        if (!meeting || !meeting.agenda) return;
+        const item = meeting.agenda.find(a => a.id === itemId);
+        if (item) { item.content = content; this.saveData(); }
+    },
+
+    updateAgendaDuration(itemId, duration) {
+        const meeting = this.data.meetings.find(m => m.id === this.data.currentMeetingId);
+        if (!meeting || !meeting.agenda) return;
+        const item = meeting.agenda.find(a => a.id === itemId);
+        if (item) { item.duration = parseInt(duration) || 0; this.saveData(); }
+    },
+
+    removeAgendaItem(itemId) {
+        const meeting = this.data.meetings.find(m => m.id === this.data.currentMeetingId);
+        if (!meeting || !meeting.agenda) return;
+        meeting.agenda = meeting.agenda.filter(a => a.id !== itemId);
+        this.saveData();
+        this.renderAgenda();
+    },
+
+    renderAttendees() {
+        const meeting = this.data.meetings.find(m => m.id === this.data.currentMeetingId);
+        if (!meeting) return;
+        const container = document.getElementById('attendees-list');
+        container.innerHTML = meeting.attendees.map(name => `
+            <span class="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-100 text-slate-700 rounded-lg text-sm">
+                <span class="w-5 h-5 rounded-full bg-gradient-to-br from-primary-400 to-primary-600 text-white text-xs flex items-center justify-center font-medium">${name.charAt(0)}</span>
+                ${name}
+                <button onclick="app.removeAttendee('${name}')" class="ml-1 hover:text-red-500 transition-colors">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </span>
+        `).join('');
+    },
+
+    addAttendee() {
+        const input = document.getElementById('new-attendee');
+        const name = input.value.trim();
+        if (!name) return;
+        const meeting = this.data.meetings.find(m => m.id === this.data.currentMeetingId);
+        if (!meeting) return;
+        if (!meeting.attendees.includes(name)) { meeting.attendees.push(name); this.saveData(); this.renderAttendees(); }
+        input.value = '';
+    },
+
+    removeAttendee(name) {
+        const meeting = this.data.meetings.find(m => m.id === this.data.currentMeetingId);
+        if (!meeting) return;
+        meeting.attendees = meeting.attendees.filter(a => a !== name);
+        this.saveData();
+        this.renderAttendees();
+    },
+
+    saveMaterials() {
+        const meeting = this.data.meetings.find(m => m.id === this.data.currentMeetingId);
+        if (!meeting) return;
+        meeting.materials = document.getElementById('prep-materials').value;
+        this.saveData();
+    },
+
+    saveNotes() {
+        const meeting = this.data.meetings.find(m => m.id === this.data.currentMeetingId);
+        if (!meeting) return;
+        meeting.notes = document.getElementById('meeting-notes').value;
+        this.saveData();
+    },
+
+    createMeeting() {
+        this.data.editingMeetingId = null;
+        document.getElementById('meeting-modal-title').textContent = '新建会议';
+        document.getElementById('modal-meeting-title').value = '';
+        document.getElementById('modal-meeting-time').value = '';
+        document.getElementById('modal-meeting-duration').value = '30';
+        document.getElementById('modal-meeting-link').value = '';
+        document.getElementById('modal-meeting-attendees').value = '';
+        document.getElementById('meeting-modal').classList.remove('hidden');
+    },
+
+    editMeeting() {
+        const meeting = this.data.meetings.find(m => m.id === this.data.currentMeetingId);
+        if (!meeting) return;
+        this.data.editingMeetingId = meeting.id;
+        document.getElementById('meeting-modal-title').textContent = '编辑会议';
+        document.getElementById('modal-meeting-title').value = meeting.title;
+        const time = new Date(meeting.time);
+        document.getElementById('modal-meeting-time').value = `${time.getFullYear()}-${(time.getMonth()+1).toString().padStart(2,'0')}-${time.getDate().toString().padStart(2,'0')}T${time.getHours().toString().padStart(2,'0')}:${time.getMinutes().toString().padStart(2,'0')}`;
+        document.getElementById('modal-meeting-duration').value = meeting.duration;
+        document.getElementById('modal-meeting-link').value = meeting.link || '';
+        document.getElementById('modal-meeting-attendees').value = meeting.attendees.join(', ');
+        document.getElementById('meeting-modal').classList.remove('hidden');
+    },
+
+    closeMeetingModal() { document.getElementById('meeting-modal').classList.add('hidden'); },
+
+    saveMeeting() {
+        const title = document.getElementById('modal-meeting-title').value.trim();
+        const time = document.getElementById('modal-meeting-time').value;
+        const duration = parseInt(document.getElementById('modal-meeting-duration').value) || 30;
+        const link = document.getElementById('modal-meeting-link').value.trim();
+        const attendeesStr = document.getElementById('modal-meeting-attendees').value;
+        const attendees = attendeesStr.split(/[,，]/).map(s => s.trim()).filter(s => s);
+        if (!title || !time) { alert('请填写会议主题和时间'); return; }
+
+        if (this.data.editingMeetingId) {
+            const meeting = this.data.meetings.find(m => m.id === this.data.editingMeetingId);
+            if (meeting) {
+                meeting.title = title; meeting.time = new Date(time).toISOString();
+                meeting.duration = duration; meeting.link = link; meeting.attendees = attendees;
+            }
+        } else {
+            const newMeeting = {
+                id: this.generateId(), title, time: new Date(time).toISOString(),
+                duration, link, attendees, agenda: [], materials: '', notes: ''
+            };
+            this.data.meetings.push(newMeeting);
+            this.data.currentMeetingId = newMeeting.id;
+        }
+        this.saveData();
+        this.closeMeetingModal();
+        if (this.data.currentView === 'meetings') { this.renderMeetingList(); this.showMeetingDetail(); this.switchMeetingTab('prep'); }
+    },
+
+    deleteMeeting() {
+        if (!confirm('确定要删除这个会议吗？关联的任务不会被删除。')) return;
+        this.data.meetings = this.data.meetings.filter(m => m.id !== this.data.currentMeetingId);
+        this.data.currentMeetingId = null;
+        this.saveData();
+        this.renderMeetingList();
+        document.getElementById('no-meeting-selected').classList.remove('hidden');
+        document.getElementById('meeting-detail-area').classList.add('hidden');
+        document.getElementById('meeting-tabs').classList.add('hidden');
+        document.getElementById('meeting-actions').classList.add('hidden');
+    },
+
+    copyMeetingInvite() {
+        const meeting = this.data.meetings.find(m => m.id === this.data.currentMeetingId);
+        if (!meeting) return;
+        const time = new Date(meeting.time);
+        const timeStr = `${time.getFullYear()}/${(time.getMonth()+1).toString().padStart(2,'0')}/${time.getDate().toString().padStart(2,'0')} ${time.getHours().toString().padStart(2,'0')}:${time.getMinutes().toString().padStart(2,'0')}`;
+        let invite = `📅 会议邀请\n\n主题：${meeting.title}\n时间：${timeStr}\n时长：${meeting.duration}分钟\n参会人：${meeting.attendees.join('、')}\n`;
+        if (meeting.link) invite += `会议链接：${meeting.link}\n`;
+        if (meeting.agenda && meeting.agenda.length > 0) {
+            invite += `\n📋 议程：\n`;
+            meeting.agenda.forEach((item, i) => { invite += `${i+1}. ${item.content} (${item.duration}分钟)\n`; });
+        }
+        navigator.clipboard.writeText(invite).then(() => alert('会议邀请已复制到剪贴板'));
+    },
+
+    toggleHistory() {
+        this.data.historyExpanded = !this.data.historyExpanded;
+        const icon = document.getElementById('history-toggle-icon');
+        if (icon) icon.style.transform = this.data.historyExpanded ? 'rotate(180deg)' : 'rotate(0deg)';
+        this.renderMeetingList();
+    },
+
+    renderTaskBoard() {
+        const statuses = ['todo', 'inprogress', 'done', 'cancelled'];
+        const filtered = this.getFilteredTasks();
+        statuses.forEach(status => {
+            const tasks = filtered.filter(t => t.status === status);
+            const container = document.querySelector(`.column-drop-zone[data-status="${status}"]`);
+            const countEl = document.getElementById(`count-${status}`);
+            if (countEl) countEl.textContent = tasks.length;
+            if (!container) return;
+            container.innerHTML = tasks.map(task => this.renderTaskCard(task)).join('');
+        });
+        this.updateFilterOptions();
+    },
+
+    getFilteredTasks() {
+        return this.data.tasks.filter(task => {
+            if (this.data.taskFilters.meeting && task.sourceMeetingId !== this.data.taskFilters.meeting) return false;
+            if (this.data.taskFilters.priority && task.priority !== this.data.taskFilters.priority) return false;
+            if (this.data.taskFilters.assignee && task.assignee !== this.data.taskFilters.assignee) return false;
+            return true;
+        });
+    },
+
+    renderTaskCard(task) {
+        const meeting = this.data.meetings.find(m => m.id === task.sourceMeetingId);
+        const meetingName = meeting ? meeting.title : '无关联会议';
+        const deadline = task.deadline ? new Date(task.deadline) : null;
+        const now = new Date();
+        const isOverdue = deadline && deadline < now && task.status !== 'done' && task.status !== 'cancelled';
+        let deadlineStr = '';
+        if (deadline) {
+            deadlineStr = `${deadline.getMonth()+1}/${deadline.getDate()} ${deadline.getHours().toString().padStart(2,'0')}:${deadline.getMinutes().toString().padStart(2,'0')}`;
+        }
+        return `
+            <div class="task-card bg-white rounded-lg shadow-card p-3 cursor-pointer" draggable="true"
+                 ondragstart="app.dragTask(event, '${task.id}')" ondragend="app.dragEnd(event)"
+                 onclick="app.openTaskDrawer('${task.id}')">
+                <div class="flex items-start justify-between mb-2">
+                    <span class="priority-${task.priority.toLowerCase()} text-xs px-2 py-0.5 rounded-full font-medium">${task.priority}</span>
+                    ${isOverdue ? '<span class="text-xs text-red-500 font-medium">已逾期</span>' : ''}
+                </div>
+                <div class="text-sm text-slate-800 mb-2 line-clamp-2">${task.content}</div>
+                <div class="flex items-center justify-between text-xs text-slate-500">
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-4 h-4 rounded-full bg-gradient-to-br from-primary-400 to-primary-600 text-white text-[10px] flex items-center justify-center">${task.assignee ? task.assignee.charAt(0) : '?'}</span>
+                        <span>${task.assignee || '未分配'}</span>
+                    </div>
+                    ${deadlineStr ? `<span class="${isOverdue ? 'text-red-500' : ''}">${deadlineStr}</span>` : ''}
+                </div>
+                ${meeting ? `<div class="mt-2 text-xs text-slate-400 truncate">来自：${meetingName}</div>` : ''}
+            </div>
+        `;
+    },
+
+    dragTask(event, taskId) { this.data.draggedTaskId = taskId; event.target.classList.add('dragging'); event.dataTransfer.effectAllowed = 'move'; },
+    dragEnd(event) {
+        event.target.classList.remove('dragging');
+        document.querySelectorAll('.column-drop-zone').forEach(z => z.classList.remove('drag-over'));
+    },
+    allowDrop(event) { event.preventDefault(); event.currentTarget.classList.add('drag-over'); },
+    dragLeave(event) { event.currentTarget.classList.remove('drag-over'); },
+    dropTask(event) {
+        event.preventDefault();
+        event.currentTarget.classList.remove('drag-over');
+        const newStatus = event.currentTarget.dataset.status;
+        const task = this.data.tasks.find(t => t.id === this.data.draggedTaskId);
+        if (task && task.status !== newStatus) {
+            task.status = newStatus;
+            task.completedAt = newStatus === 'done' ? new Date().toISOString() : null;
+            this.saveData();
+            this.renderTaskBoard();
+            this.renderSidebarTasks();
+            this.renderMeetingLinkedTasks();
+        }
+        this.data.draggedTaskId = null;
+    },
+
+    createTask() {
+        this.data.editingTaskId = null;
+        document.getElementById('task-modal-title').textContent = '新建任务';
+        document.getElementById('modal-task-content').value = '';
+        document.getElementById('modal-task-assignee').value = '';
+        document.getElementById('modal-task-deadline').value = '';
+        document.getElementById('modal-task-priority').value = 'P2';
+        document.getElementById('modal-task-meeting').value = this.data.currentMeetingId || '';
+        this.updateFilterOptions();
+        document.getElementById('task-modal').classList.remove('hidden');
+    },
+
+    createTaskFromMeeting() { this.createTask(); },
+    closeTaskModal() { document.getElementById('task-modal').classList.add('hidden'); },
+
+    saveTask() {
+        const content = document.getElementById('modal-task-content').value.trim();
+        const assignee = document.getElementById('modal-task-assignee').value.trim();
+        const deadline = document.getElementById('modal-task-deadline').value;
+        const priority = document.getElementById('modal-task-priority').value;
+        const meetingId = document.getElementById('modal-task-meeting').value;
+        if (!content) { alert('请填写任务内容'); return; }
+
+        if (this.data.editingTaskId) {
+            const task = this.data.tasks.find(t => t.id === this.data.editingTaskId);
+            if (task) {
+                task.content = content; task.assignee = assignee;
+                task.deadline = deadline ? new Date(deadline).toISOString() : null;
+                task.priority = priority; task.sourceMeetingId = meetingId || null;
+            }
+        } else {
+            this.data.tasks.push({
+                id: this.generateId(), content, assignee,
+                deadline: deadline ? new Date(deadline).toISOString() : null,
+                priority, status: 'todo', sourceMeetingId: meetingId || null,
+                sourceNote: '', createdAt: new Date().toISOString()
+            });
+        }
+        this.saveData();
+        this.closeTaskModal();
+        this.renderTaskBoard();
+        this.renderSidebarTasks();
+        this.renderMeetingLinkedTasks();
+        if (this.data.currentView === 'meetings' && this.data.currentMeetingId) this.showMeetingDetail();
+    },
+
+    deleteTask(taskId) {
+        if (!confirm('确定要删除这个任务吗？')) return;
+        this.data.tasks = this.data.tasks.filter(t => t.id !== taskId);
+        this.saveData();
+        this.renderTaskBoard();
+        this.renderSidebarTasks();
+        this.renderMeetingLinkedTasks();
+        this.closeTaskDrawer();
+    },
+
+    openTaskDrawer(taskId) {
+        const task = this.data.tasks.find(t => t.id === taskId);
+        if (!task) return;
+        const meeting = this.data.meetings.find(m => m.id === task.sourceMeetingId);
+        const deadline = task.deadline ? new Date(task.deadline) : null;
+        let deadlineStr = '';
+        if (deadline) {
+            deadlineStr = `${deadline.getFullYear()}/${(deadline.getMonth()+1).toString().padStart(2,'0')}/${deadline.getDate().toString().padStart(2,'0')} ${deadline.getHours().toString().padStart(2,'0')}:${deadline.getMinutes().toString().padStart(2,'0')}`;
+        }
+        const statusMap = { todo: '待办', inprogress: '进行中', done: '已完成', cancelled: '已取消' };
+        document.getElementById('task-drawer-content').innerHTML = `
+            <div class="space-y-4">
+                <div><label class="block text-xs font-medium text-slate-500 mb-1">任务内容</label><div class="text-sm text-slate-800 bg-slate-50 rounded-lg p-3">${task.content}</div></div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div><label class="block text-xs font-medium text-slate-500 mb-1">负责人</label><div class="flex items-center gap-2"><span class="w-6 h-6 rounded-full bg-gradient-to-br from-primary-400 to-primary-600 text-white text-xs flex items-center justify-center">${task.assignee ? task.assignee.charAt(0) : '?'}</span><span class="text-sm">${task.assignee || '未分配'}</span></div></div>
+                    <div><label class="block text-xs font-medium text-slate-500 mb-1">优先级</label><span class="priority-${task.priority.toLowerCase()} text-xs px-2 py-1 rounded-full">${task.priority}</span></div>
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div><label class="block text-xs font-medium text-slate-500 mb-1">截止时间</label><div class="text-sm">${deadlineStr || '未设置'}</div></div>
+                    <div><label class="block text-xs font-medium text-slate-500 mb-1">状态</label><span class="text-sm">${statusMap[task.status] || task.status}</span></div>
+                </div>
+                ${meeting ? `<div><label class="block text-xs font-medium text-slate-500 mb-1">来源会议</label><div class="text-sm text-primary-600 cursor-pointer hover:underline" onclick="app.selectMeeting('${meeting.id}');app.closeTaskDrawer();">${meeting.title}</div></div>` : ''}
+                ${task.sourceNote ? `<div><label class="block text-xs font-medium text-slate-500 mb-1">来源纪要</label><div class="text-sm text-slate-600 bg-slate-50 rounded-lg p-3">${task.sourceNote}</div></div>` : ''}
+                <div class="flex gap-2 pt-4 border-t border-slate-200">
+                    <button onclick="app.editTask('${task.id}')" class="flex-1 py-2 text-sm text-primary-600 bg-primary-50 rounded-lg hover:bg-primary-100 transition-colors">编辑</button>
+                    <button onclick="app.deleteTask('${task.id}')" class="flex-1 py-2 text-sm text-red-600 bg-red-50 rounded-lg hover:bg-red-100 transition-colors">删除</button>
+                </div>
+            </div>
+        `;
+        document.getElementById('task-drawer').classList.remove('hidden');
+    },
+
+    closeTaskDrawer() { document.getElementById('task-drawer').classList.add('hidden'); },
+
+    editTask(taskId) {
+        const task = this.data.tasks.find(t => t.id === taskId);
+        if (!task) return;
+        this.data.editingTaskId = taskId;
+        document.getElementById('task-modal-title').textContent = '编辑任务';
+        document.getElementById('modal-task-content').value = task.content;
+        document.getElementById('modal-task-assignee').value = task.assignee || '';
+        if (task.deadline) {
+            const d = new Date(task.deadline);
+            document.getElementById('modal-task-deadline').value = `${d.getFullYear()}-${(d.getMonth()+1).toString().padStart(2,'0')}-${d.getDate().toString().padStart(2,'0')}T${d.getHours().toString().padStart(2,'0')}:${d.getMinutes().toString().padStart(2,'0')}`;
+        } else {
+            document.getElementById('modal-task-deadline').value = '';
+        }
+        document.getElementById('modal-task-priority').value = task.priority;
+        document.getElementById('modal-task-meeting').value = task.sourceMeetingId || '';
+        this.updateFilterOptions();
+        this.closeTaskDrawer();
+        document.getElementById('task-modal').classList.remove('hidden');
+    },
+
+    updateFilterOptions() {
+        const selects = ['task-filter-meeting', 'modal-task-meeting', 'quick-note-meeting'];
+        selects.forEach(id => {
+            const sel = document.getElementById(id);
+            if (!sel) return;
+            const currentVal = sel.value;
+            const isFilter = id.startsWith('task-filter');
+            const isQuickNote = id === 'quick-note-meeting';
+            sel.innerHTML = isFilter ? '<option value="">全部会议</option>' : (isQuickNote ? '<option value="">选择关联会议（可选）</option>' : '<option value="">无</option>');
+            this.data.meetings.forEach(m => { sel.innerHTML += `<option value="${m.id}">${m.title}</option>`; });
+            sel.value = currentVal;
+        });
+        const assigneeSelect = document.getElementById('task-filter-assignee');
+        if (assigneeSelect) {
+            const currentA = assigneeSelect.value;
+            const assignees = [...new Set(this.data.tasks.map(t => t.assignee).filter(Boolean))];
+            assigneeSelect.innerHTML = '<option value="">全部负责人</option>';
+            assignees.forEach(a => { assigneeSelect.innerHTML += `<option value="${a}">${a}</option>`; });
+            assigneeSelect.value = currentA;
+        }
+    },
+
+    filterTasks() {
+        this.data.taskFilters.meeting = document.getElementById('task-filter-meeting').value;
+        this.data.taskFilters.priority = document.getElementById('task-filter-priority').value;
+        this.data.taskFilters.assignee = document.getElementById('task-filter-assignee').value;
+        this.renderTaskBoard();
+    },
+
+    renderMeetingLinkedTasks() {
+        const meeting = this.data.meetings.find(m => m.id === this.data.currentMeetingId);
+        if (!meeting) return;
+        const linkedTasks = this.data.tasks.filter(t => t.sourceMeetingId === meeting.id);
+        const html = linkedTasks.length === 0 
+            ? '<div class="text-sm text-slate-400 py-2">暂无关联任务</div>'
+            : linkedTasks.map(task => {
+                const isDone = task.status === 'done';
+                return `
+                    <div class="flex items-center gap-3 p-3 bg-slate-50 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer" onclick="app.openTaskDrawer('${task.id}')">
+                        <div class="w-5 h-5 rounded border-2 ${isDone ? 'bg-emerald-500 border-emerald-500' : 'border-slate-300'} flex items-center justify-center"
+                             onclick="event.stopPropagation(); app.toggleTaskStatus('${task.id}')">
+                            ${isDone ? '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>' : ''}
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <div class="text-sm ${isDone ? 'line-through text-slate-400' : 'text-slate-800'}">${task.content}</div>
+                            <div class="flex items-center gap-2 mt-1">
+                                <span class="priority-${task.priority.toLowerCase()} text-[10px] px-1.5 py-0.5 rounded-full">${task.priority}</span>
+                                <span class="text-xs text-slate-500">${task.assignee || '未分配'}</span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        const c1 = document.getElementById('meeting-linked-tasks');
+        const c2 = document.getElementById('all-meeting-tasks');
+        if (c1) c1.innerHTML = html;
+        if (c2) c2.innerHTML = html;
+    },
+
+    toggleTaskStatus(taskId) {
+        const task = this.data.tasks.find(t => t.id === taskId);
+        if (!task) return;
+        task.status = task.status === 'done' ? 'todo' : 'done';
+        task.completedAt = task.status === 'done' ? new Date().toISOString() : null;
+        this.saveData();
+        this.renderMeetingLinkedTasks();
+        this.renderTaskBoard();
+        this.renderSidebarTasks();
+    },
+
+    renderSidebarTasks() {
+        const container = document.getElementById('sidebar-tasks');
+        if (!container) return;
+        const now = new Date();
+        const urgent = this.data.tasks
+            .filter(t => t.status !== 'done' && t.status !== 'cancelled')
+            .sort((a, b) => {
+                if (a.deadline && b.deadline) return new Date(a.deadline) - new Date(b.deadline);
+                if (a.deadline) return -1;
+                return 1;
+            })
+            .slice(0, 8);
+        if (urgent.length === 0) {
+            container.innerHTML = '<div class="text-sm text-slate-400 py-4 text-center">暂无待办任务</div>';
+            return;
+        }
+        container.innerHTML = urgent.map(task => {
+            const deadline = task.deadline ? new Date(task.deadline) : null;
+            const isOverdue = deadline && deadline < now;
+            let timeStr = '';
+            if (deadline) {
+                const days = Math.floor((deadline - now) / 86400000);
+                if (days < 0) timeStr = '已逾期';
+                else if (days === 0) timeStr = '今天';
+                else if (days === 1) timeStr = '明天';
+                else timeStr = `${days}天后`;
+            }
+            return `
+                <div class="p-3 bg-slate-50 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer" onclick="app.openTaskDrawer('${task.id}')">
+                    <div class="flex items-start gap-2">
+                        <div class="w-4 h-4 rounded border-2 border-slate-300 mt-0.5 flex-shrink-0 cursor-pointer hover:border-primary-500"
+                             onclick="event.stopPropagation(); app.toggleTaskStatus('${task.id}')"></div>
+                        <div class="flex-1 min-w-0">
+                            <div class="text-sm text-slate-800 truncate">${task.content}</div>
+                            <div class="flex items-center gap-2 mt-1">
+                                <span class="text-xs text-slate-500">${task.assignee || '未分配'}</span>
+                                ${timeStr ? `<span class="text-xs ${isOverdue ? 'text-red-500' : 'text-slate-400'}">${timeStr}</span>` : ''}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    },
+
+    parseRelativeDate(dateStr) {
+        const now = new Date();
+        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const dayNames = {'周一':0,'周二':1,'周三':2,'周四':3,'周五':4,'周六':5,'周日':6,'星期一':0,'星期二':1,'星期三':2,'星期四':3,'星期五':4,'星期六':5,'星期日':6};
+        if (dateStr.includes('今天')) return new Date(today.getTime() + 18*3600000).toISOString();
+        if (dateStr.includes('明天')) return new Date(today.getTime() + 86400000 + 18*3600000).toISOString();
+        if (dateStr.includes('后天')) return new Date(today.getTime() + 2*86400000 + 18*3600000).toISOString();
+        for (const [name, offset] of Object.entries(dayNames)) {
+            if (dateStr.includes(name)) {
+                const currentDay = now.getDay();
+                const targetDay = offset === 0 ? 1 : offset + 1;
+                let daysUntil = targetDay - currentDay;
+                if (daysUntil <= 0) daysUntil += 7;
+                if (dateStr.includes('下')) daysUntil += 7;
+                return new Date(today.getTime() + daysUntil * 86400000 + 18*3600000).toISOString();
+            }
+        }
+        const dateMatch = dateStr.match(/(\d{1,2})[\/\-月](\d{1,2})/);
+        if (dateMatch) {
+            const month = parseInt(dateMatch[1]) - 1;
+            const day = parseInt(dateMatch[2]);
+            return new Date(now.getFullYear(), month, day, 18, 0).toISOString();
+        }
+        return null;
+    },
+
+    generateTasksFromNotes() {
+        const notes = document.getElementById('meeting-notes').value;
+        if (!notes.trim()) { alert('请先填写会议纪要'); return; }
+        const meeting = this.data.meetings.find(m => m.id === this.data.currentMeetingId);
+        if (!meeting) return;
+        const lines = notes.split('\n');
+        const extracted = [];
+        lines.forEach(line => {
+            line = line.trim();
+            if (!line) return;
+            const atMatch = line.match(/@([^\s\u200b]+)\s*(.*)/);
+            if (atMatch) {
+                let content = atMatch[2].trim();
+                let deadline = null;
+                const deadlinePatterns = ['截止', 'before', 'by', '截至'];
+                for (const pat of deadlinePatterns) {
+                    const dm = content.match(new RegExp(pat + '\\s*(.+)', 'i'));
+                    if (dm) {
+                        content = content.replace(dm[0], '').trim();
+                        deadline = this.parseRelativeDate(dm[1]);
+                        break;
+                    }
+                }
+                const checkboxMatch = content.match(/^\[([ xX])\]\s*(.*)/);
+                if (checkboxMatch) content = checkboxMatch[2].trim();
+                const bulletMatch = content.match(/^[-•]\s*(.*)/);
+                if (bulletMatch) content = bulletMatch[1].trim();
+                extracted.push({ content, assignee: atMatch[1], deadline, sourceNote: line, checked: checkboxMatch ? checkboxMatch[1].toLowerCase() === 'x' : false });
+                return;
+            }
+            if (/^(行动项|待办|任务|TODO|todo)[\uff1a:]/.test(line)) {
+                let content = line.replace(/^(行动项|待办|任务|TODO|todo)[\uff1a:]\s*/, '');
+                const assigneeMatch = content.match(/@([^\s]+)/);
+                let deadline = null;
+                for (const pat of ['截止', 'before', 'by']) {
+                    const dm = content.match(new RegExp(pat + '\\s*(.+)', 'i'));
+                    if (dm) { content = content.replace(dm[0], '').trim(); deadline = this.parseRelativeDate(dm[1]); break; }
+                }
+                const checkboxMatch = content.match(/^\[([ xX])\]\s*(.*)/);
+                if (checkboxMatch) content = checkboxMatch[2].trim();
+                extracted.push({ content: content.replace(/@[^\s]+\s*/, ''), assignee: assigneeMatch ? assigneeMatch[1] : '', deadline, sourceNote: line, checked: checkboxMatch ? checkboxMatch[1].toLowerCase() === 'x' : false });
+            } else if (/^-\s*\[([ xX])\]\s*(.*)/.test(line)) {
+                const cm = line.match(/^-\s*\[([ xX])\]\s*(.*)/);
+                let content = cm[2].trim();
+                const assigneeMatch = content.match(/@([^\s]+)/);
+                let deadline = null;
+                for (const pat of ['截止', 'before', 'by']) {
+                    const dm = content.match(new RegExp(pat + '\\s*(.+)', 'i'));
+                    if (dm) { content = content.replace(dm[0], '').trim(); deadline = this.parseRelativeDate(dm[1]); break; }
+                }
+                extracted.push({ content: content.replace(/@[^\s]+\s*/, ''), assignee: assigneeMatch ? assigneeMatch[1] : '', deadline, sourceNote: line, checked: cm[1].toLowerCase() === 'x' });
+            } else if (/^(请|让|叫|安排)(.+?)(负责|完成|做|处理|跟进)/.test(line)) {
+                const pm = line.match(/^(请|让|叫|安排)\s*([^\s]+)\s*(.*)/);
+                if (pm) {
+                    let content = pm[3].trim();
+                    let deadline = null;
+                    for (const pat of ['截止', 'before', 'by']) {
+                        const dm = content.match(new RegExp(pat + '\\s*(.+)', 'i'));
+                        if (dm) { content = content.replace(dm[0], '').trim(); deadline = this.parseRelativeDate(dm[1]); break; }
+                    }
+                    extracted.push({ content, assignee: pm[2], deadline, sourceNote: line, checked: false });
+                }
+            }
+        });
+        if (extracted.length === 0) { alert('未在纪要中识别到任务，请使用 @人名 动作 或 - [ ] 任务的格式'); return; }
+        this.data.extractedTasks = extracted;
+        const listEl = document.getElementById('extract-tasks-list');
+        listEl.innerHTML = extracted.map((t, i) => `
+            <label class="flex items-start gap-3 p-3 bg-slate-50 rounded-lg cursor-pointer hover:bg-slate-100 transition-colors">
+                <input type="checkbox" id="extract-check-${i}" checked class="mt-1 w-4 h-4 text-primary-600 rounded border-slate-300">
+                <div class="flex-1">
+                    <input type="text" id="extract-content-${i}" value="${t.content}" class="w-full text-sm bg-transparent border-none focus:outline-none font-medium text-slate-800">
+                    <div class="flex items-center gap-2 mt-1">
+                        <input type="text" id="extract-assignee-${i}" value="${t.assignee}" class="text-xs bg-transparent border-none focus:outline-none text-slate-500 w-20" placeholder="负责人">
+                        ${t.deadline ? `<span class="text-xs text-primary-600">截止：${new Date(t.deadline).toLocaleDateString()}</span>` : ''}
+                    </div>
+                </div>
+            </label>
+        `).join('');
+        document.getElementById('extract-modal').classList.remove('hidden');
+    },
+
+    closeExtractModal() { document.getElementById('extract-modal').classList.add('hidden'); },
+
+    confirmExtractedTasks() {
+        const meeting = this.data.meetings.find(m => m.id === this.data.currentMeetingId);
+        if (!meeting) return;
+        let count = 0;
+        this.data.extractedTasks.forEach((t, i) => {
+            const checked = document.getElementById(`extract-check-${i}`).checked;
+            if (!checked) return;
+            const content = document.getElementById(`extract-content-${i}`).value.trim();
+            const assignee = document.getElementById(`extract-assignee-${i}`).value.trim();
+            if (!content) return;
+            this.data.tasks.push({
+                id: this.generateId(), content, assignee,
+                deadline: t.deadline, priority: 'P1', status: t.checked ? 'done' : 'todo',
+                sourceMeetingId: meeting.id, sourceNote: t.sourceNote,
+                createdAt: new Date().toISOString(),
+                completedAt: t.checked ? new Date().toISOString() : null
+            });
+            count++;
+        });
+        this.saveData();
+        this.closeExtractModal();
+        this.renderMeetingLinkedTasks();
+        this.renderSidebarTasks();
+        this.showMeetingDetail();
+        if (count > 0) alert(`成功创建 ${count} 个任务！`);
+    },
+
+    checkReminders() {
+        const now = new Date();
+        const reminders = [];
+        this.data.meetings.forEach(m => {
+            const mt = new Date(m.time);
+            const diff = mt - now;
+            if (diff > 0 && diff <= 15 * 60000) {
+                reminders.push({ type: 'meeting-soon', meeting: m, diff });
+            } else if (diff > -m.duration * 60000 && diff <= 0) {
+                reminders.push({ type: 'meeting-now', meeting: m, diff });
+            }
+        });
+        this.data.tasks.forEach(t => {
+            if (t.status === 'done' || t.status === 'cancelled' || !t.deadline) return;
+            const dl = new Date(t.deadline);
+            if (dl < now) {
+                reminders.push({ type: 'task-overdue', task: t });
+            } else if (dl - now < 24 * 3600000) {
+                reminders.push({ type: 'task-due', task: t });
+            }
+        });
+        const countEl = document.getElementById('reminder-count');
+        if (reminders.length > 0) {
+            countEl.textContent = reminders.length;
+            countEl.classList.remove('hidden');
+        } else {
+            countEl.classList.add('hidden');
+        }
+        this.data.currentReminders = reminders;
+    },
+
+    toggleReminders() {
+        const panel = document.getElementById('reminder-panel');
+        panel.classList.toggle('hidden');
+        if (!panel.classList.contains('hidden')) this.renderReminders();
+    },
+
+    renderReminders() {
+        const listEl = document.getElementById('reminder-list');
+        const reminders = this.data.currentReminders || [];
+        if (reminders.length === 0) {
+            listEl.innerHTML = '<div class="text-sm text-slate-400 py-4 text-center">暂无提醒</div>';
+            return;
+        }
+        listEl.innerHTML = reminders.map(r => {
+            if (r.type === 'meeting-soon') {
+                const mins = Math.round(r.diff / 60000);
+                return `<div class="p-3 bg-blue-50 rounded-lg"><div class="text-sm font-medium text-slate-800">${r.meeting.title}</div><div class="text-xs text-slate-500 mt-1">${mins}分钟后开始</div></div>`;
+            } else if (r.type === 'meeting-now') {
+                return `<div class="p-3 bg-primary-50 rounded-lg"><div class="text-sm font-medium text-slate-800">${r.meeting.title}</div><div class="text-xs text-primary-600 mt-1">会议进行中</div></div>`;
+            } else if (r.type === 'task-overdue') {
+                return `<div class="p-3 bg-red-50 rounded-lg"><div class="text-sm font-medium text-slate-800">${r.task.content}</div><div class="text-xs text-red-500 mt-1">已逾期</div></div>`;
+            } else if (r.type === 'task-due') {
+                return `<div class="p-3 bg-amber-50 rounded-lg"><div class="text-sm font-medium text-slate-800">${r.task.content}</div><div class="text-xs text-amber-600 mt-1">即将截止</div></div>`;
+            }
+            return '';
+        }).join('');
+    },
+
+    toggleQuickNote() {
+        document.getElementById('quick-note-modal').classList.toggle('hidden');
+        if (!document.getElementById('quick-note-modal').classList.contains('hidden')) {
+            this.updateFilterOptions();
+            setTimeout(() => document.getElementById('quick-note-content').focus(), 100);
+        }
+    },
+
+    closeQuickNote() {
+        document.getElementById('quick-note-modal').classList.add('hidden');
+        document.getElementById('quick-note-content').value = '';
+    },
+
+    saveQuickNote() {
+        const content = document.getElementById('quick-note-content').value.trim();
+        const meetingId = document.getElementById('quick-note-meeting').value;
+        if (!content) { alert('请输入内容'); return; }
+        if (meetingId) {
+            const meeting = this.data.meetings.find(m => m.id === meetingId);
+            if (meeting) {
+                meeting.notes = (meeting.notes || '') + '\n\n' + content;
+                this.saveData();
+                if (this.data.currentMeetingId === meetingId) document.getElementById('meeting-notes').value = meeting.notes;
+            }
+        } else {
+            const newMeeting = {
+                id: this.generateId(), title: '速记 ' + new Date().toLocaleString(),
+                time: new Date().toISOString(), duration: 0, link: '', attendees: [],
+                agenda: [], materials: '', notes: content
+            };
+            this.data.meetings.push(newMeeting);
+            this.saveData();
+        }
+        this.closeQuickNote();
+        if (this.data.currentView === 'dashboard') this.renderDashboard();
+    },
+
+    saveQuickNoteAsTask() {
+        const content = document.getElementById('quick-note-content').value.trim();
+        const meetingId = document.getElementById('quick-note-meeting').value;
+        if (!content) { alert('请输入内容'); return; }
+        const lines = content.split('\n').filter(l => l.trim());
+        const tasks = [];
+        lines.forEach(line => {
+            line = line.trim();
+            const atMatch = line.match(/@([^\s]+)\s*(.*)/);
+            if (atMatch) { tasks.push({ content: atMatch[2], assignee: atMatch[1], sourceNote: line }); return; }
+            const bulletMatch = line.match(/^[•\-*]\s*(.*)/);
+            if (bulletMatch) { tasks.push({ content: bulletMatch[1], assignee: '', sourceNote: line }); return; }
+            if (/^(TODO|待办)[\uff1a:]/.test(line)) { tasks.push({ content: line.replace(/^(TODO|待办)[\uff1a:]\s*/, ''), assignee: '', sourceNote: line }); return; }
+        });
+        if (tasks.length === 0) tasks.push({ content, assignee: '', sourceNote: content });
+        tasks.forEach(t => {
+            this.data.tasks.push({
+                id: this.generateId(), content: t.content, assignee: t.assignee,
+                deadline: null, priority: 'P2', status: 'todo',
+                sourceMeetingId: meetingId || null, sourceNote: t.sourceNote,
+                createdAt: new Date().toISOString()
+            });
+        });
+        this.saveData();
+        this.closeQuickNote();
+        this.renderSidebarTasks();
+        if (meetingId && this.data.currentMeetingId === meetingId) this.renderMeetingLinkedTasks();
+        alert(`已创建 ${tasks.length} 个任务`);
+    },
+
+    exportMeetingMarkdown() {
+        const meeting = this.data.meetings.find(m => m.id === this.data.currentMeetingId);
+        if (!meeting) { alert('请先选择会议'); return; }
+        const time = new Date(meeting.time);
+        const timeStr = `${time.getFullYear()}-${(time.getMonth()+1).toString().padStart(2,'0')}-${time.getDate().toString().padStart(2,'0')} ${time.getHours().toString().padStart(2,'0')}:${time.getMinutes().toString().padStart(2,'0')}`;
+        let md = `# ${meeting.title} 会议纪要\n\n`;
+        md += `时间：${timeStr}\n时长：${meeting.duration}分钟\n参会人：${meeting.attendees.join('、')}\n`;
+        if (meeting.link) md += `会议链接：${meeting.link}\n`;
+        md += '\n';
+        if (meeting.agenda && meeting.agenda.length > 0) {
+            md += '## 议程\n\n';
+            meeting.agenda.forEach((item, i) => { md += `${i+1}. ${item.content} (${item.duration}分钟)\n`; });
+            md += '\n';
+        }
+        if (meeting.notes) { md += meeting.notes + '\n\n'; }
+        const linkedTasks = this.data.tasks.filter(t => t.sourceMeetingId === meeting.id);
+        if (linkedTasks.length > 0) {
+            md += '## 行动项\n\n';
+            linkedTasks.forEach(t => {
+                const status = t.status === 'done' ? '[x]' : '[ ]';
+                const dl = t.deadline ? ` (截止：${new Date(t.deadline).toLocaleDateString()})` : '';
+                md += `- ${status} ${t.assignee ? '@' + t.assignee + '：' : ''}${t.content}${dl}\n`;
+            });
+        }
+        const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${meeting.title}_${time.getFullYear()}${(time.getMonth()+1).toString().padStart(2,'0')}${time.getDate().toString().padStart(2,'0')}.md`;
+        a.click();
+        URL.revokeObjectURL(url);
+    },
+
+    renderInsights() {
+        const now = new Date();
+        const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay());
+        const weekMeetings = this.data.meetings.filter(m => new Date(m.time) >= weekStart);
+        document.getElementById('insight-meetings').textContent = weekMeetings.length;
+        const weekTasks = this.data.tasks.filter(t => new Date(t.createdAt) >= weekStart);
+        document.getElementById('insight-tasks').textContent = weekTasks.length;
+        const totalTasks = this.data.tasks.length;
+        const doneTasks = this.data.tasks.filter(t => t.status === 'done').length;
+        const completionRate = totalTasks > 0 ? Math.round(doneTasks / totalTasks * 100) : 0;
+        document.getElementById('insight-completion').textContent = completionRate + '%';
+        const overdueTasks = this.data.tasks.filter(t => {
+            if (t.status === 'done' || t.status === 'cancelled' || !t.deadline) return false;
+            return new Date(t.deadline) < now;
+        });
+        document.getElementById('insight-overdue').textContent = overdueTasks.length;
+        const todoCount = this.data.tasks.filter(t => t.status === 'todo').length;
+        const inprogressCount = this.data.tasks.filter(t => t.status === 'inprogress').length;
+        const doneCount = this.data.tasks.filter(t => t.status === 'done').length;
+        const total = todoCount + inprogressCount + doneCount;
+        document.getElementById('progress-total').textContent = total;
+        const circumference = 2 * Math.PI * 60;
+        if (total > 0) {
+            const todoOffset = circumference - (todoCount / total) * circumference;
+            const inprogressOffset = circumference - (inprogressCount / total) * circumference;
+            const doneOffset = circumference - (doneCount / total) * circumference;
+            document.getElementById('progress-todo').style.strokeDashoffset = todoOffset;
+            document.getElementById('progress-inprogress').style.strokeDashoffset = inprogressOffset;
+            document.getElementById('progress-done').style.strokeDashoffset = doneOffset;
+        } else {
+            document.getElementById('progress-todo').style.strokeDashoffset = circumference;
+            document.getElementById('progress-inprogress').style.strokeDashoffset = circumference;
+            document.getElementById('progress-done').style.strokeDashoffset = circumference;
+        }
+        const efficiencyList = document.getElementById('meeting-efficiency-list');
+        const meetingEfficiency = this.data.meetings.map(m => {
+            const tasks = this.data.tasks.filter(t => t.sourceMeetingId === m.id);
+            const done = tasks.filter(t => t.status === 'done').length;
+            const rate = tasks.length > 0 ? Math.round(done / tasks.length * 100) : 0;
+            return { ...m, taskCount: tasks.length, completionRate: rate };
+        }).filter(m => m.taskCount > 0).sort((a, b) => b.completionRate - a.completionRate).slice(0, 5);
+        if (meetingEfficiency.length === 0) {
+            efficiencyList.innerHTML = '<div class="text-sm text-slate-400">暂无数据</div>';
+        } else {
+            efficiencyList.innerHTML = meetingEfficiency.map(m => `
+                <div class="flex items-center gap-3">
+                    <div class="flex-1">
+                        <div class="text-sm font-medium text-slate-800">${m.title}</div>
+                        <div class="text-xs text-slate-500">${m.taskCount}个任务</div>
+                    </div>
+                    <div class="w-24">
+                        <div class="flex items-center justify-between text-xs mb-1">
+                            <span class="text-slate-500">完成率</span>
+                            <span class="font-medium">${m.completionRate}%</span>
+                        </div>
+                        <div class="h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                            <div class="h-full bg-gradient-to-r from-primary-500 to-primary-400 rounded-full transition-all" style="width: ${m.completionRate}%"></div>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+    },
+
+    exportData() {
+        const data = { meetings: this.data.meetings, tasks: this.data.tasks, exportTime: new Date().toISOString() };
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `meeting-flow-backup-${new Date().toISOString().split('T')[0]}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+    },
+
+    importData() { document.getElementById('import-modal').classList.remove('hidden'); },
+    closeImportModal() { document.getElementById('import-modal').classList.add('hidden'); document.getElementById('import-data').value = ''; },
+    confirmImport() {
+        try {
+            const data = JSON.parse(document.getElementById('import-data').value);
+            if (data.meetings && data.tasks) {
+                this.data.meetings = data.meetings; this.data.tasks = data.tasks;
+                this.saveData();
+                this.switchView('dashboard');
+                this.closeImportModal();
+                alert('数据导入成功！');
+            } else { alert('数据格式不正确'); }
+        } catch (e) { alert('解析失败，请检查JSON格式'); }
+    }
+};
+
+document.addEventListener('DOMContentLoaded', () => { app.init(); });
+    </script>
+</body>
+</html>
